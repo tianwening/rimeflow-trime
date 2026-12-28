@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import splitties.systemservices.clipboardManager
 import splitties.systemservices.inputMethodManager
 import timber.log.Timber
+import com.osfans.trime.rimeflow.RimeFlowSyncManager
 
 /** [輸入法][InputMethodService]主程序  */
 
@@ -209,6 +210,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         decorView = window.window!!.decorView
         contentView = decorView.findViewById(android.R.id.content)
         lastKnownConfig = Configuration(resources.configuration)
+        RimeFlowSyncManager.onImeStarted()
     }
 
     private fun handleRimeMessage(it: RimeMessage<*>) {
@@ -331,6 +333,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onDestroy() {
+        RimeFlowSyncManager.onImeStopped()
         InputFeedbackManager.destroy()
         inputView = null
         recreateInputViewPrefs.forEach {

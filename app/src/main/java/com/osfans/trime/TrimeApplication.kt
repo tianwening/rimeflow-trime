@@ -24,6 +24,7 @@ import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.ThemeManager
 import com.osfans.trime.receiver.RimeIntentReceiver
+import com.osfans.trime.rimeflow.RimeFlowSyncManager
 import com.osfans.trime.ui.main.LogActivity
 import com.osfans.trime.util.isNightMode
 import com.osfans.trime.worker.BackgroundSyncWork
@@ -181,6 +182,7 @@ class TrimeApplication : Application() {
                 setValue(currentPid)
             }
             ClipboardHelper.init(ctx)
+            RimeFlowSyncManager.init(ctx)
             CollectionHelper.init(ctx)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !isDirectBootMode) {
                 AppPrefs.defaultInstance().syncToDeviceEncryptedStorage()

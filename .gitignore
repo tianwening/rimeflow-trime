@@ -23,6 +23,9 @@ captures/
 *.apk
 output.json
 
+# RimeFlow native sync core (built by scripts/build-android-sync-core.sh)
+app/src/main/jniLibs/
+
 # IntelliJ
 *.iml
 .idea/

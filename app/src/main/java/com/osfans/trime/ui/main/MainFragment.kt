@@ -6,12 +6,14 @@
 package com.osfans.trime.ui.main
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
 import androidx.preference.PreferenceGroup
 import com.osfans.trime.R
+import com.osfans.trime.rimeflow.RimeFlowActivity
 import com.osfans.trime.ui.common.PaddingPreferenceFragment
 import com.osfans.trime.util.addCategory
 import com.osfans.trime.util.addPreference
@@ -87,6 +89,9 @@ class MainFragment : PaddingPreferenceFragment() {
                     R.drawable.ic_clipboard_24,
                     NavigationRoute.Clipboard,
                 )
+                addPreference(R.string.rimeflow_sync_title, icon = R.drawable.ic_clipboard_24) {
+                    startActivity(Intent(requireContext(), RimeFlowActivity::class.java))
+                }
                 addDestinationPreference(
                     R.string.advanced,
                     R.drawable.ic_baseline_more_horiz_24,

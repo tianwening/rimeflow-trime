@@ -13,6 +13,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.prefs.PreferenceDelegate
+import com.osfans.trime.rimeflow.RimeFlowSyncManager
 import com.osfans.trime.util.WeakHashSet
 import com.osfans.trime.util.matchesAny
 import com.osfans.trime.util.removeRegexSet
@@ -137,6 +138,32 @@ object ClipboardHelper :
         updateItemCount()
     }
 
+    suspend fun insertRemote(text: String, timestamp: Long) {
+        if (text.isBlank()) return
+        try {
+            mutex.withLock {
+                val existing = clbDao.find(text)
+                if (existing != null) {
+                    clbDao.updateTime(existing.id, timestamp)
+                    updateLastBean(existing.copy(time = timestamp))
+                    return
+                }
+                val bean = DatabaseBean(text = text, time = timestamp)
+                val insertedBean =
+                    clbDb.withTransaction {
+                        val rowId = clbDao.insert(bean)
+                        removeOutdated()
+                        updateItemCount()
+                        clbDao.get(rowId) ?: bean
+                    }
+                updateLastBean(insertedBean)
+                updateItemCount()
+            }
+        } catch (exception: Exception) {
+            Timber.w("Failed to insert remote clipboard: $exception")
+        }
+    }
+
     suspend fun deleteAll(skipUnpinned: Boolean = true) {
         if (skipUnpinned) {
             clbDao.deleteAllUnpinned()
@@ -179,6 +206,7 @@ object ClipboardHelper :
                 ) {
                     return@withLock
                 }
+                RimeFlowSyncManager.onLocalClipboard(bean.text)
                 try {
                     clbDao.find(bean.text)?.let {
                         updateLastBean(it.copy(time = bean.time))
