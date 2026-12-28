@@ -24,6 +24,10 @@ endif()
 option(BUILD_TEST "Build librime tests" OFF)
 option(BUILD_STATIC "Build librime statically" ON)
 add_subdirectory(librime)
+# librime 1.19.0 ODR-uses Code::kIndexCodeMaxLength without an out-of-class
+# definition in debug builds. Keep the pinned release commit unchanged and
+# provide the missing definition here until a newer librime release is adopted.
+target_sources(rime-static PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/librime_compat.cc")
 target_compile_options(
   rime-static PRIVATE "-Wno-error=deprecated-declarations")
 target_link_libraries(rime-static PRIVATE trime-reproducible-build)
