@@ -43,6 +43,7 @@ data class TextKeyboard(
     enum class LabelTransform {
         NONE,
         UPPERCASE,
+        ALWAYS_UPPERCASE,
     }
 
     @Serializable

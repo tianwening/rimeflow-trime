@@ -484,6 +484,9 @@ class Keyboard(
     val isLabelUppercase: Boolean
         get() = labelTransform == TextKeyboard.LabelTransform.UPPERCASE
 
+    val isLabelAlwaysUppercase: Boolean
+        get() = labelTransform == TextKeyboard.LabelTransform.ALWAYS_UPPERCASE
+
     companion object {
         const val EDGE_LEFT = 0x01
         const val EDGE_RIGHT = 0x02

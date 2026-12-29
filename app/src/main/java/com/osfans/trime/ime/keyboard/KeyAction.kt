@@ -124,7 +124,13 @@ class KeyAction(
         keyboard: Keyboard,
     ): String {
         val status = rime.run { statusCached }
-        return if (str.length == 1 && (keyboard.isShifted || (!status.isAsciiMode && keyboard.isLabelUppercase))) {
+        return if (str.length == 1 &&
+            (
+                keyboard.isShifted ||
+                    keyboard.isLabelAlwaysUppercase ||
+                    (!status.isAsciiMode && keyboard.isLabelUppercase)
+                )
+        ) {
             str.uppercase()
         } else {
             str

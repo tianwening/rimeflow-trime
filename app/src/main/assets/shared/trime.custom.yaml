@@ -1,0 +1,538 @@
+# SPDX-FileCopyrightText: 2026 RimeFlow contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# RimeFlow visuals for Trime: WeChat-style nine-key and 26-key layouts with
+# light/dark palettes. Kept as a `trime.custom.yaml` patch so the upstream
+# trime.yaml stays untouched.
+
+patch:
+  style:
+    auto_caps: false
+    candidate_border: 0
+    candidate_border_round: 0
+    candidate_padding: 6
+    candidate_spacing: 0
+    candidate_text_size: 19
+    candidate_text_vertical_bias: 1.0
+    candidate_view_height: 30
+    candidate_corner_radius: 6
+    comment_height: 10
+    comment_position: right
+    comment_text_size: 10
+    comment_vertical_bias: 0.0
+    enter_label_mode: 0
+    enter_labels:
+      go: 前往
+      done: 完成
+      next: 下一项
+      pre: 上一项
+      search: 搜索
+      send: 发送
+      default: 换行
+    horizontal_gap: 5
+    key_height: 66
+    key_long_text_size: 15
+    key_text_size: 21
+    keyboard_height: 264
+    keyboard_height_land: 220
+    keyboard_padding: 0
+    keyboard_padding_left: 0
+    keyboard_padding_right: 0
+    keyboard_padding_bottom: 0
+    keyboard_padding_land: 0
+    keyboard_padding_land_bottom: 0
+    label_text_size: 12
+    popup_width: 44
+    popup_height: 54
+    popup_bottom_margin: 72
+    popup_key_height: 54
+    popup_text_size: 24
+    reset_ascii_mode_on_focus_change: false
+    round_corner: 10
+    shadow_radius: 0.0
+    symbol_text_size: 10
+    vertical_gap: 8
+
+  preedit:
+    horizontal_padding: 10
+    top_start_radius: 8
+    top_end_radius: 8
+    foreground:
+      font_size: 15
+
+  window:
+    insets:
+      vertical: 6
+      horizontal: 6
+    item_padding:
+      horizontal: 8
+    foreground:
+      label_font_size: 14
+      text_font_size: 19
+      comment_font_size: 11
+
+  tool_bar:
+    button_spacing: 10
+    back_style: "ic@arrow_left"
+    primary_button:
+      size: [36, 36]
+      background: &rf_toolbar_bg
+        type: circle
+        normal: rf_toolbar_button
+        highlight: rf_toolbar_button_hl
+        vertical_inset: 2
+        horizontal_inset: 2
+      foreground:
+        style: "ic@waves"
+        normal: rf_toolbar_accent
+        highlight: rf_toolbar_accent
+        font_size: 18
+        padding: 8
+      action: Menu
+      long_press_action: Settings
+    buttons:
+      # The first entry is pinned to the right edge; the rest are laid out
+      # from right to left and centred between the primary button and it.
+      - size: [36, 36]
+        background: *rf_toolbar_bg
+        foreground:
+          style: "ic@chevron_down"
+          normal: rf_toolbar_icon
+          highlight: rf_toolbar_icon
+          font_size: 21
+          padding: 7
+        action: Hide
+      - size: [36, 36]
+        background: *rf_toolbar_bg
+        foreground:
+          style: "ic@cog_outline"
+          normal: rf_toolbar_icon
+          highlight: rf_toolbar_accent
+          font_size: 18
+          padding: 8
+        action: Settings
+      - size: [36, 36]
+        background: *rf_toolbar_bg
+        foreground:
+          style: "ic@keyboard_outline"
+          normal: rf_toolbar_icon
+          highlight: rf_toolbar_accent
+          font_size: 18
+          padding: 8
+        action: rimeflow_toggle_layout
+      - size: [36, 36]
+        background: *rf_toolbar_bg
+        foreground:
+          option_styles: ["中", "En"]
+          normal: rf_toolbar_icon
+          highlight: rf_toolbar_accent
+          font_size: 15
+          padding: 9
+        action: Mode_switch
+      - size: [36, 36]
+        background: *rf_toolbar_bg
+        foreground:
+          style: "ic@emoticon_outline"
+          normal: rf_toolbar_icon
+          highlight: rf_toolbar_accent
+          font_size: 19
+          padding: 8
+        action: liquid_keyboard_emoji
+      - size: [36, 36]
+        background: *rf_toolbar_bg
+        foreground:
+          style: "ic@clipboard_text_outline"
+          normal: rf_toolbar_icon
+          highlight: rf_toolbar_accent
+          font_size: 18
+          padding: 8
+        action: clipboard_window
+
+  preset_color_schemes:
+    default:
+      name: RimeFlow Light
+      author: RimeFlow contributors
+      dark_scheme: rimeflow_dark
+      back_color: 0xFFF5F6F8
+      border_color: 0x00000000
+      candidate_background: 0xFFF5F6F8
+      candidate_border_color: 0x00000000
+      candidate_separator_color: 0x00000000
+      text_color: 0xFF07C160
+      hilited_text_color: 0xFF07C160
+      hilited_back_color: 0xFFF5F6F8
+      text_back_color: 0x1407C160
+      candidate_text_color: 0xFF111827
+      comment_text_color: 0xFF9CA3AF
+      hilited_candidate_text_color: 0xFF07C160
+      hilited_comment_text_color: 0xFF07C160
+      hilited_candidate_back_color: 0x1407C160
+      hilited_candidate_button_color: 0x1F07C160
+      label_color: 0xFF6B7280
+      preview_back_color: 0xFFD1D5DB
+      preview_text_color: 0xFF111827
+      shadow_color: 0xFF000000
+      keyboard_back_color: 0xFFEEF0F3
+      keyboard_background: 0xFFEEF0F3
+      root_background: 0xFFF5F6F8
+      key_back_color: 0xFFFFFFFF
+      hilited_key_back_color: 0xFFDDE1E7
+      key_border_color: 0x00000000
+      hilited_key_border_color: 0x00000000
+      key_text_color: 0xFF111827
+      hilited_key_text_color: 0xFF111827
+      key_symbol_color: 0xFF6B7280
+      hilited_key_symbol_color: 0xFF6B7280
+      off_key_back_color: 0xFFD8DBE0
+      hilited_off_key_back_color: 0xFFC8CCD3
+      off_key_text_color: 0xFF111827
+      hilited_off_key_text_color: 0xFF111827
+      on_key_back_color: 0xFF07C160
+      hilited_on_key_back_color: 0xFF06AD56
+      on_key_text_color: 0xFFFFFFFF
+      hilited_on_key_text_color: 0xFFFFFFFF
+      on_key_symbol_color: 0xFFFFFFFF
+      hilited_on_key_symbol_color: 0xFFFFFFFF
+      off_key_symbol_color: 0xFF6B7280
+      hilited_off_key_symbol_color: 0xFF6B7280
+      long_text_color: 0xFF111827
+      long_text_back_color: 0xFFFFFFFF
+      rf_key_back: 0xFFFFFFFF
+      rf_key_text: 0xFF111827
+      rf_key_hilite: 0xFFDDE1E7
+      rf_fn_back: 0xFFD8DBE0
+      rf_fn_hilite: 0xFFC8CCD3
+      rf_fn_text: 0xFF111827
+      rf_space_back: 0xFFFFFFFF
+      rf_space_hilite: 0xFFDDE1E7
+      rf_accent_back: 0xFF07C160
+      rf_accent_hilite: 0xFF06AD56
+      rf_accent_text: 0xFFFFFFFF
+      rf_toolbar_button: 0xFFFFFFFF
+      rf_toolbar_button_hl: 0xFFE4E7EC
+      rf_toolbar_icon: 0xFF4B5563
+      rf_toolbar_accent: 0xFF07C160
+
+    rimeflow_dark:
+      name: RimeFlow Dark
+      author: RimeFlow contributors
+      light_scheme: default
+      back_color: 0xFF1C1C1E
+      border_color: 0x00000000
+      candidate_background: 0xFF1C1C1E
+      candidate_border_color: 0x00000000
+      candidate_separator_color: 0x00000000
+      text_color: 0xFF4CD964
+      hilited_text_color: 0xFF4CD964
+      hilited_back_color: 0xFF1C1C1E
+      text_back_color: 0x264CD964
+      candidate_text_color: 0xFFF2F2F7
+      comment_text_color: 0xFF8E8E93
+      hilited_candidate_text_color: 0xFF4CD964
+      hilited_comment_text_color: 0xFF4CD964
+      hilited_candidate_back_color: 0x264CD964
+      hilited_candidate_button_color: 0x334CD964
+      label_color: 0xFF8E8E93
+      preview_back_color: 0xFF48484A
+      preview_text_color: 0xFFF2F2F7
+      shadow_color: 0xFF000000
+      keyboard_back_color: 0xFF1C1C1E
+      keyboard_background: 0xFF1C1C1E
+      root_background: 0xFF1C1C1E
+      key_back_color: 0xFF3A3A3C
+      hilited_key_back_color: 0xFF4C4C4E
+      key_border_color: 0x00000000
+      hilited_key_border_color: 0x00000000
+      key_text_color: 0xFFF2F2F7
+      hilited_key_text_color: 0xFFFFFFFF
+      key_symbol_color: 0xFF9CA3AF
+      hilited_key_symbol_color: 0xFFFFFFFF
+      off_key_back_color: 0xFF2C2C2E
+      hilited_off_key_back_color: 0xFF3A3A3C
+      off_key_text_color: 0xFFF2F2F7
+      hilited_off_key_text_color: 0xFFFFFFFF
+      on_key_back_color: 0xFF4CD964
+      hilited_on_key_back_color: 0xFF3DBE55
+      on_key_text_color: 0xFF111111
+      hilited_on_key_text_color: 0xFF111111
+      on_key_symbol_color: 0xFF111111
+      hilited_on_key_symbol_color: 0xFF111111
+      off_key_symbol_color: 0xFF9CA3AF
+      hilited_off_key_symbol_color: 0xFFFFFFFF
+      long_text_color: 0xFFF2F2F7
+      long_text_back_color: 0xFF3A3A3C
+      rf_key_back: 0xFF3A3A3C
+      rf_key_text: 0xFFF2F2F7
+      rf_key_hilite: 0xFF4C4C4E
+      rf_fn_back: 0xFF2C2C2E
+      rf_fn_hilite: 0xFF3A3A3C
+      rf_fn_text: 0xFFF2F2F7
+      rf_space_back: 0xFF3A3A3C
+      rf_space_hilite: 0xFF4C4C4E
+      rf_accent_back: 0xFF4CD964
+      rf_accent_hilite: 0xFF3DBE55
+      rf_accent_text: 0xFF111111
+      rf_toolbar_button: 0xFF2C2C2E
+      rf_toolbar_button_hl: 0xFF3A3A3C
+      rf_toolbar_icon: 0xFFD1D5DB
+      rf_toolbar_accent: 0xFF4CD964
+
+  preset_keys:
+    Hide: {label: 隐藏, send: BACK}
+    BackSpace: {label: "ic@backspace_outline", preview: "⌫", repeatable: true, functional: false, send: BackSpace}
+    space: {label: 空格, preview: " ", repeatable: false, functional: false, slide_cursor: true, send: space}
+    space1: {label: 空格, repeatable: false, functional: false, send: space}
+    Return: {label: enter_labels, preview: "↩", functional: false, send: Return}
+    Return1: {label: enter_labels, preview: "↩", functional: false, send: Return}
+    Return2: {label: 换行, send: Return}
+    Shift_L: {label: "ic@arrow_up_bold_outline", preview: "⇪", functional: false, send: Shift_L, shift_lock: ascii_long}
+    Mode_switch: {toggle: ascii_mode, functional: false, send: SWITCH_CHARSET, states: [中/英, 英]}
+    Keyboard_symbols: {label: 符号, functional: false, send: Eisu_toggle, select: symbols}
+    Keyboard_number: {label: "123", functional: false, send: Eisu_toggle, select: number}
+    Keyboard_qwerty: {label: 26键, functional: false, send: Eisu_toggle, select: qwerty}
+    Keyboard_default: {label: 返回, functional: false, send: Eisu_toggle, select: .default}
+    RimeFlow_9key: {label: 9键, functional: false, send: Eisu_toggle, select: rimeflow_t9}
+    RimeFlow_26key: {label: 26键, functional: false, send: Eisu_toggle, select: qwerty}
+    Menu: {label: 方案, functional: false, send: MENU}
+    Settings: {label: 设置, functional: false, send: SETTINGS}
+    liquid_keyboard_emoji: {label: "ic@emoticon_outline", send: FUNCTION, command: liquid_keyboard, option: "emoji"}
+    liquid_keyboard_switch: {label: 更多, send: FUNCTION, command: liquid_keyboard, option: "更多"}
+    liquid_keyboard_exit: {label: 返回, send: FUNCTION, command: liquid_keyboard, option: "-1"}
+    clipboard_window: {label: 剪贴, send: FUNCTION, command: clipboard_window, option: "0"}
+    menu_keyboard: {label: 菜单, send: FUNCTION, command: menu_keyboard}
+    rimeflow_toggle_layout: {label: 布局, send: FUNCTION, command: rimeflow_toggle_layout}
+    rimeflow_newline: {label: 换行, commit: "\n"}
+    select_all: {label: 全选, send: Control+a}
+    cut: {label: 剪切, functional: false, send: Control+x}
+    copy: {label: 复制, functional: false, send: Control+c}
+    paste: {label: 粘贴, functional: false, send: Control+v}
+    paste_clip: {label: 粘贴, send: FUNCTION, command: clipboard}
+    BackToPreviousSyllable: {label: 删音节, send: Control+BackSpace}
+    Escape: {label: 取消, functional: false, send: Escape}
+    Delete: {label: 删除, functional: false, send: Delete}
+    Left: {label: "←", send: Left, repeatable: true, functional: false}
+    Right: {label: "→", send: Right, repeatable: true, functional: false}
+
+  preset_keyboards:
+    rimeflow_t9:
+      name: 雾凇九键
+      author: RimeFlow contributors
+      ascii_mode: 0
+      ascii_keyboard: qwerty
+      width: 17
+      height: 66
+      keyboard_height: 264
+      columns: 30
+      horizontal_gap: 5
+      vertical_gap: 8
+      round_corner: 10
+      lock: true
+      keys:
+        # Row 1
+        - {label: "，", click: ",", long_click: "!", key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 20, width: 17}
+        - {label: "@#", click: Keyboard_symbols, width: 22.6, key_text_size: 20}
+        - {label: ABC, click: "2", width: 22.6, key_text_size: 20}
+        - {label: DEF, click: "3", width: 22.6, key_text_size: 20}
+        - {label: "ic@backspace_outline", click: BackSpace, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23, width: 15.2}
+        # Row 2
+        - {label: "。", click: ".", key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 20, width: 17}
+        - {label: GHI, click: "4", width: 22.6, key_text_size: 20}
+        - {label: JKL, click: "5", width: 22.6, key_text_size: 20}
+        - {label: MNO, click: "6", width: 22.6, key_text_size: 20}
+        - {click: Return, composing: Return1, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 15, width: 15.2}
+        # Row 3
+        - {label: "？", click: "?", long_click: "!", key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 20, width: 17}
+        - {label: PQRS, click: "7", width: 22.6, key_text_size: 20}
+        - {label: TUV, click: "8", width: 22.6, key_text_size: 20}
+        - {label: WXYZ, click: "9", width: 22.6, key_text_size: 20}
+        - {click: liquid_keyboard_emoji, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23, width: 15.2}
+        # Row 4
+        - {label: 符号, click: Keyboard_symbols, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 15, width: 13}
+        - {label: "123", click: Keyboard_number, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 15, width: 13}
+        - {label: 空格, click: space, key_back_color: rf_space_back, hilited_key_back_color: rf_space_hilite, key_text_color: rf_key_text, hilited_key_text_color: rf_key_text, key_text_size: 14, width: 39}
+        - {click: Mode_switch, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 15, width: 15}
+        - {click: Return, composing: Return1, key_back_color: rf_accent_back, hilited_key_back_color: rf_accent_hilite, key_text_color: rf_accent_text, hilited_key_text_color: rf_accent_text, key_text_size: 17, width: 20}
+
+    qwerty:
+      name: 26键
+      author: RimeFlow contributors
+      ascii_mode: 0
+      width: 10
+      height: 66
+      keyboard_height: 264
+      columns: 30
+      horizontal_gap: 5
+      vertical_gap: 8
+      round_corner: 10
+      label_transform: always_uppercase
+      lock: true
+      keys:
+        # Row 1
+        - {click: q, long_click: "1", width: 10}
+        - {click: w, long_click: "2", width: 10}
+        - {click: e, long_click: "3", width: 10}
+        - {click: r, long_click: "4", width: 10}
+        - {click: t, long_click: "5", width: 10}
+        - {click: y, long_click: "6", width: 10}
+        - {click: u, long_click: "7", width: 10}
+        - {click: i, long_click: "8", width: 10}
+        - {click: o, long_click: "9", width: 10}
+        - {click: p, long_click: "0", width: 10}
+        # Row 2
+        - {width: 5}
+        - {click: a, long_click: select_all, width: 10}
+        - {click: s, long_click: "@", width: 10}
+        - {click: d, long_click: "#", width: 10}
+        - {click: f, long_click: "$", width: 10}
+        - {click: g, long_click: "%", width: 10}
+        - {click: h, long_click: "!", width: 10}
+        - {click: j, long_click: "&", width: 10}
+        - {click: k, long_click: "*", width: 10}
+        - {click: l, long_click: ":", width: 10}
+        - {width: 5}
+        # Row 3
+        - {width: 5}
+        - {click: Shift_L, width: 10, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 22}
+        - {click: z, long_click: "`", width: 10}
+        - {click: x, long_click: cut, width: 10}
+        - {click: c, long_click: copy, width: 10}
+        - {click: v, long_click: paste, width: 10}
+        - {click: b, long_click: "~", width: 10}
+        - {click: n, long_click: "?", width: 10}
+        - {click: m, long_click: "!", width: 10}
+        - {click: BackSpace, width: 10, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23}
+        - {width: 5}
+        # Row 4
+        - {label: "123", click: Keyboard_number, width: 12.5, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 16}
+        - {click: liquid_keyboard_emoji, width: 12.5, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23}
+        - {label: "，", click: ",", long_click: "。", width: 12.5, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 20}
+        - {label: 空格, click: space, width: 27.5, key_back_color: rf_space_back, hilited_key_back_color: rf_space_hilite, key_text_color: rf_key_text, hilited_key_text_color: rf_key_text, key_text_size: 14}
+        - {click: Mode_switch, width: 14, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 15}
+        - {click: Return, composing: Return1, width: 21, key_back_color: rf_accent_back, hilited_key_back_color: rf_accent_hilite, key_text_color: rf_accent_text, hilited_key_text_color: rf_accent_text, key_text_size: 17}
+
+    default:
+      name: 26键
+      author: RimeFlow contributors
+      ascii_mode: 0
+      width: 10
+      height: 66
+      keyboard_height: 264
+      columns: 30
+      horizontal_gap: 5
+      vertical_gap: 8
+      round_corner: 10
+      label_transform: always_uppercase
+      lock: true
+      keys:
+        - {click: q, long_click: "1", width: 10}
+        - {click: w, long_click: "2", width: 10}
+        - {click: e, long_click: "3", width: 10}
+        - {click: r, long_click: "4", width: 10}
+        - {click: t, long_click: "5", width: 10}
+        - {click: y, long_click: "6", width: 10}
+        - {click: u, long_click: "7", width: 10}
+        - {click: i, long_click: "8", width: 10}
+        - {click: o, long_click: "9", width: 10}
+        - {click: p, long_click: "0", width: 10}
+        - {width: 5}
+        - {click: a, long_click: select_all, width: 10}
+        - {click: s, long_click: "@", width: 10}
+        - {click: d, long_click: "#", width: 10}
+        - {click: f, long_click: "$", width: 10}
+        - {click: g, long_click: "%", width: 10}
+        - {click: h, long_click: "!", width: 10}
+        - {click: j, long_click: "&", width: 10}
+        - {click: k, long_click: "*", width: 10}
+        - {click: l, long_click: ":", width: 10}
+        - {width: 5}
+        - {width: 5}
+        - {click: Shift_L, width: 10, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 22}
+        - {click: z, long_click: "`", width: 10}
+        - {click: x, long_click: cut, width: 10}
+        - {click: c, long_click: copy, width: 10}
+        - {click: v, long_click: paste, width: 10}
+        - {click: b, long_click: "~", width: 10}
+        - {click: n, long_click: "?", width: 10}
+        - {click: m, long_click: "!", width: 10}
+        - {click: BackSpace, width: 10, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23}
+        - {width: 5}
+        - {label: "123", click: Keyboard_number, width: 12.5, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 16}
+        - {click: liquid_keyboard_emoji, width: 12.5, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23}
+        - {label: "，", click: ",", long_click: "。", width: 12.5, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 20}
+        - {label: 空格, click: space, width: 27.5, key_back_color: rf_space_back, hilited_key_back_color: rf_space_hilite, key_text_color: rf_key_text, hilited_key_text_color: rf_key_text, key_text_size: 14}
+        - {click: Mode_switch, width: 14, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 15}
+        - {click: Return, composing: Return1, width: 21, key_back_color: rf_accent_back, hilited_key_back_color: rf_accent_hilite, key_text_color: rf_accent_text, hilited_key_text_color: rf_accent_text, key_text_size: 17}
+
+    number:
+      name: 数字
+      author: RimeFlow contributors
+      ascii_mode: 1
+      width: 25
+      height: 66
+      keyboard_height: 264
+      columns: 30
+      horizontal_gap: 5
+      vertical_gap: 8
+      round_corner: 10
+      lock: true
+      keys:
+        - {label: "1", click: "1"}
+        - {label: "2", click: "2"}
+        - {label: "3", click: "3"}
+        - {click: BackSpace, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23}
+        - {label: "4", click: "4"}
+        - {label: "5", click: "5"}
+        - {label: "6", click: "6"}
+        - {label: 返回, click: Keyboard_default, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 16}
+        - {label: "7", click: "7"}
+        - {label: "8", click: "8"}
+        - {label: "9", click: "9"}
+        - {label: 符号, click: Keyboard_symbols, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 16}
+        - {label: "，", click: ",", key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 20}
+        - {label: "0", click: "0"}
+        - {label: ".", click: "."}
+        - {click: Return, key_back_color: rf_accent_back, hilited_key_back_color: rf_accent_hilite, key_text_color: rf_accent_text, hilited_key_text_color: rf_accent_text, key_text_size: 17}
+
+    symbols:
+      name: 符号
+      author: RimeFlow contributors
+      ascii_mode: 1
+      width: 20
+      height: 60
+      keyboard_height: 300
+      columns: 30
+      horizontal_gap: 5
+      vertical_gap: 8
+      round_corner: 10
+      lock: true
+      keys:
+        - {click: {commit: "，", label: "，"}}
+        - {click: {commit: "。", label: "。"}}
+        - {click: {commit: "？", label: "？"}}
+        - {click: {commit: "！", label: "！"}}
+        - {click: {commit: "、", label: "、"}}
+        - {click: {commit: "：", label: "："}}
+        - {click: {commit: "；", label: "；"}}
+        - {click: {commit: "“", label: "“"}}
+        - {click: {commit: "”", label: "”"}}
+        - {click: {commit: "‘", label: "‘"}}
+        - {click: {commit: "’", label: "’"}}
+        - {click: {commit: "（", label: "（"}}
+        - {click: {commit: "）", label: "）"}}
+        - {click: {commit: "《", label: "《"}}
+        - {click: {commit: "》", label: "》"}}
+        - {click: {commit: "……", label: "…"}}
+        - {click: {commit: "——", label: "—"}}
+        - {click: {commit: "·", label: "·"}}
+        - {click: {commit: "～", label: "～"}}
+        - {click: {commit: "【", label: "【"}}
+        - {click: {commit: "】", label: "】"}}
+        - {click: {commit: "￥", label: "￥"}}
+        - {click: {commit: "@", label: "@"}}
+        - {click: {commit: "#", label: "#"}}
+        - {click: {commit: "%", label: "%"}}
+        - {label: "123", click: Keyboard_number, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 16}
+        - {label: 空格, click: space, key_back_color: rf_space_back, hilited_key_back_color: rf_space_hilite, key_text_color: rf_key_text, hilited_key_text_color: rf_key_text, key_text_size: 14}
+        - {click: BackSpace, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 23}
+        - {label: 返回, click: Keyboard_default, key_back_color: rf_fn_back, hilited_key_back_color: rf_fn_hilite, key_text_color: rf_fn_text, hilited_key_text_color: rf_fn_text, key_text_size: 16}
+        - {click: Return, key_back_color: rf_accent_back, hilited_key_back_color: rf_accent_hilite, key_text_color: rf_accent_text, hilited_key_text_color: rf_accent_text, key_text_size: 17}

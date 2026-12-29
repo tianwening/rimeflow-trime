@@ -194,6 +194,7 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
                     "select_candidate" -> handleSelectCandidate(arg)
                     "switch_hide_key_symbol" -> switchHideKeySymbol()
                     "switch_hide_key_hint" -> switchHideKeyHint()
+                    "rimeflow_toggle_layout" -> keyboardWindow.toggleRimeFlowLayout()
                     else -> handleIntentAction(action.command, arg)
                 }
             }

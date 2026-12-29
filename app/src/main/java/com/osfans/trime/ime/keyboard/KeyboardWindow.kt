@@ -82,6 +82,7 @@ class KeyboardWindow(di: DI) :
     private var currentKeyboardId = ""
     private var lastKeyboardId = ""
     private var lastLockKeyboardId = ""
+    private var cjkKeyboardBeforeAscii: String? = null
     private var tempAsciiMode: Boolean? = null
     private val cachedKeyboards = mutableMapOf<String, Pair<Keyboard, KeyboardView>>()
     private val activeKeyboard: Keyboard? get() = cachedKeyboards[currentKeyboardId]?.first
@@ -162,7 +163,10 @@ class KeyboardWindow(di: DI) :
         return config
     }
 
-    private fun attachKeyboard(target: String) {
+    private fun attachKeyboard(
+        target: String,
+        syncAsciiMode: Boolean = true,
+    ) {
         currentKeyboardId = target
         lastKeyboardId = target
 
@@ -183,7 +187,7 @@ class KeyboardWindow(di: DI) :
             val currentMode = rime.run { statusCached }.isAsciiMode
             val targetMode = if (it.resetAsciiMode) it.asciiMode else it.lastAsciiMode
 
-            if (currentMode != targetMode) {
+            if (syncAsciiMode && currentMode != targetMode) {
                 service.postRimeJob {
                     commitComposition()
                     setRuntimeOption("ascii_mode", targetMode)
@@ -263,16 +267,34 @@ class KeyboardWindow(di: DI) :
         return final
     }
 
-    fun switchKeyboard(to: String) {
+    fun switchKeyboard(
+        to: String,
+        syncAsciiMode: Boolean = true,
+    ) {
         val target = evalKeyboard(to)
         ContextCompat.getMainExecutor(service).execute {
             if (cachedKeyboards.containsKey(target)) {
                 if (target == currentKeyboardId) return@execute
             }
             detachCurrentView()
-            attachKeyboard(target)
+            attachKeyboard(target, syncAsciiMode)
         }
         Timber.d("Switched to keyboard: $target")
+    }
+
+    /**
+     * Switches between the RimeFlow nine-key and 26-key layouts by selecting
+     * the matching schema: rimeflow_t9 for digit input and rime_ice for full
+     * pinyin. The schema update event then attaches the matching keyboard.
+     */
+    fun toggleRimeFlowLayout() {
+        val currentSchema = rime.run { statusCached }.schemaId
+        val targetSchema = if (currentSchema == "rimeflow_t9") "rime_ice" else "rimeflow_t9"
+        service.postRimeJob {
+            if (selectSchema(targetSchema)) {
+                Timber.d("Switched schema to $targetSchema")
+            }
+        }
     }
 
     fun refreshKeyboards(isAll: Boolean = false) {
@@ -398,9 +420,30 @@ class KeyboardWindow(di: DI) :
                 }
             }
 
-            option == "ascii_mode" && !value.value -> {
-                // 回到中文时，释放 Shift 锁定
-                activeKeyboard?.resetShift()
+            option == "ascii_mode" -> {
+                if (!value.value) {
+                    // 回到中文时，释放 Shift 锁定
+                    activeKeyboard?.resetShift()
+                }
+                val asciiKeyboard = activeKeyboard?.asciiKeyboard
+                if (value.value) {
+                    if (!asciiKeyboard.isNullOrEmpty() &&
+                        asciiKeyboard != currentKeyboardId &&
+                        presetKeyboardIds.contains(asciiKeyboard)
+                    ) {
+                        cjkKeyboardBeforeAscii = currentKeyboardId
+                        switchKeyboard(asciiKeyboard, syncAsciiMode = false)
+                    }
+                } else {
+                    val previous = cjkKeyboardBeforeAscii
+                    cjkKeyboardBeforeAscii = null
+                    if (!previous.isNullOrEmpty() &&
+                        previous != currentKeyboardId &&
+                        presetKeyboardIds.contains(previous)
+                    ) {
+                        switchKeyboard(previous, syncAsciiMode = false)
+                    }
+                }
             }
         }
         currentKeyboardView?.invalidateAllKeys()
