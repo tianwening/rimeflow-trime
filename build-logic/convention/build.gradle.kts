@@ -38,5 +38,9 @@ gradlePlugin {
             id = "com.osfans.trime.opencc-data"
             implementationClass = "OpenCCDataPlugin"
         }
+        register("rimeflowResources") {
+            id = "com.osfans.trime.rimeflow-assets"
+            implementationClass = "RimeFlowResourcesPlugin"
+        }
     }
 }

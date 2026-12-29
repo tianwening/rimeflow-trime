@@ -1,0 +1,10 @@
+{
+    "uniqueId": "iDvel/rime-ice",
+    "artifactVersion": "2026.06.30",
+    "description": "雾凇拼音（Rime Ice）输入方案、词库与 Lua 扩展",
+    "name": "雾凇拼音",
+    "website": "https://github.com/iDvel/rime-ice",
+    "licenses": [
+        "GPL-3.0-only"
+    ]
+}

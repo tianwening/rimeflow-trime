@@ -29,7 +29,7 @@ class OpenCCDataPlugin : Plugin<Project> {
         get() = file("src/main/jni/librime/deps/opencc/data")
 
     private val Project.dataInstallDir
-        get() = assetsDir.resolve("shared/opencc")
+        get() = sourceAssetsDir.resolve("shared/opencc")
 
     override fun apply(target: Project) {
         registerInstallTask(target)

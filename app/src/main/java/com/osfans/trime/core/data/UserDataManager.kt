@@ -48,6 +48,13 @@ object UserDataManager {
           - schema: luna_pinyin_simp
     """
 
+    private const val RIMEFLOW_SCHEMA_LIST_CUSTOM_PATCH = """
+      patch:
+        schema_list:
+          - schema: rime_ice
+          - schema: rimeflow_t9
+    """
+
     private val lock = Mutex()
 
     private val json by lazy { Json }
@@ -133,7 +140,13 @@ object UserDataManager {
     fun ensureDefaultCustomConfig() {
         val custom = File(userDataDir, DEFAULT_CUSTOM_FILE_NAME)
         if (!custom.exists() && custom.createNewFile()) {
-            custom.writeText(SCHEMA_LIST_CUSTOM_PATCH.trimIndent())
+            val schemaListPatch =
+                if (File(DataManager.sharedDataDir, "rime_ice.schema.yaml").isFile) {
+                    RIMEFLOW_SCHEMA_LIST_CUSTOM_PATCH
+                } else {
+                    SCHEMA_LIST_CUSTOM_PATCH
+                }
+            custom.writeText(schemaListPatch.trimIndent())
         }
     }
 

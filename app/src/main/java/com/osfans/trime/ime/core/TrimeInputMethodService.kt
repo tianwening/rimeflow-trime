@@ -50,6 +50,7 @@ import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.ime.composition.CandidatesView
 import com.osfans.trime.ime.keyboard.InputFeedbackManager
 import com.osfans.trime.receiver.RimeIntentReceiver
+import com.osfans.trime.rimeflow.RimeFlowSyncManager
 import com.osfans.trime.util.any
 import com.osfans.trime.util.findSectionFrom
 import com.osfans.trime.util.forceShowSelf
@@ -64,7 +65,6 @@ import kotlinx.coroutines.launch
 import splitties.systemservices.clipboardManager
 import splitties.systemservices.inputMethodManager
 import timber.log.Timber
-import com.osfans.trime.rimeflow.RimeFlowSyncManager
 
 /** [輸入法][InputMethodService]主程序  */
 
@@ -78,6 +78,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     private lateinit var lastKnownConfig: Configuration
     private var inputView: InputView? = null
     private var candidatesView: CandidatesView? = null
+    private var deferredInputViewCreation = false
     private val navBarManager = NavigationBarManager()
     private val inputDeviceManager = InputDeviceManager { useVirtualKeyboard, useCandidatesView ->
         postRimeJob {
@@ -201,6 +202,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                 ThemeManager.init(resources.configuration)
                 ThemeManager.addOnChangedListener(onThemeChangeListener)
                 ColorManager.addOnChangedListener(onColorChangeListener)
+                // A cold-started IME can be asked for its input view before the
+                // theme scope exists; onCreateInputView() then returns null.
+                // Build the deferred views once the theme is ready.
+                if (deferredInputViewCreation) {
+                    themeScope?.let { replaceInputViews(it) }
+                }
             }
         }
         InputFeedbackManager.init(this)
@@ -326,6 +333,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun replaceInputViews(scope: ThemeScope) {
+        deferredInputViewCreation = false
         navBarManager.evaluate(window.window!!, inputDeviceManager.useVirtualKeyboard, scope.colors)
         replaceInputView(scope)
         replaceCandidateView(scope)
@@ -508,6 +516,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         Timber.d("onCreateInputView")
         val scope = themeScope
         if (scope == null) {
+            deferredInputViewCreation = true
             Timber.w("ThemeScope is not ready yet; deferring input view creation")
             return null
         }

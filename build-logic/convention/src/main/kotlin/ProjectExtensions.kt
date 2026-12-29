@@ -27,8 +27,16 @@ fun Project.runCmd(
     }
 }
 
-val Project.assetsDir: File
+val Project.sourceAssetsDir: File
     get() = file("src/main/assets").also { it.mkdirs() }
+
+val Project.assetsDir: File
+    get() =
+        layout.buildDirectory
+            .dir("generated/rimeflow/assets")
+            .get()
+            .asFile
+            .also { it.mkdirs() }
 
 val Project.cleanTask: Task
     get() = tasks.getByName("clean")

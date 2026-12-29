@@ -127,6 +127,7 @@ class Rime :
                     }
                 }
             check(success) { "Rime deploy failed" }
+            withRimeContext { syncInitialStatus() }
         } finally {
             unregisterRimeMessageHandler(deployHandler)
         }
@@ -296,6 +297,42 @@ class Rime :
             BuildConfig.BUILD_VERSION_NAME,
             fullCheck,
         )
+        syncInitialStatus()
+    }
+
+    /**
+     * Pushes the schema and status of the freshly started engine to the UI
+     * layers. Without this the caches stay empty until the first key press,
+     * which makes the keyboard fall back to the generic layout although the
+     * restored schema (for example the RimeFlow nine-key schema) is known.
+     *
+     * Startup maintenance keeps the engine busy for a moment, so the first
+     * attempt may still report an empty schema. Retry briefly in that case.
+     */
+    private fun syncInitialStatus() {
+        if (syncInitialStatusOnce()) return
+        lifecycleScope.launch {
+            repeat(INITIAL_STATUS_SYNC_ATTEMPTS) {
+                delay(INITIAL_STATUS_SYNC_INTERVAL_MS)
+                if (withRimeContext { syncInitialStatusOnce() }) return@launch
+            }
+            Timber.w("Initial Rime status stayed unavailable after $INITIAL_STATUS_SYNC_ATTEMPTS attempts")
+        }
+    }
+
+    /** Must be called on the Rime dispatcher thread. */
+    private fun syncInitialStatusOnce(): Boolean = runCatching {
+        val status = getRimeStatus()
+        if (status.schemaId.isNotEmpty() && status.schemaId != ".default") {
+            statusCached = status
+            updateSchemaCached(status)
+            true
+        } else {
+            false
+        }
+    }.getOrElse {
+        Timber.w(it, "Failed to sync initial Rime status")
+        false
     }
 
     private fun processKeyInner(value: Int, modifiers: Int, isVirtual: Boolean): Boolean {
@@ -323,11 +360,13 @@ class Rime :
     private fun emitResponse(commit: CommitProto? = null) {
         val response = getRimeResponse(pagingMode)
         handleRimeMessage(4, arrayOf(commit ?: response.commit))
-        handlePreedit(response.composition)
+        val candidates = response.candidates
+        val highlightedComment = candidates.candidates.getOrNull(candidates.highlighted)?.comment
+        handlePreedit(NineKeyPreedit.transform(response.status.schemaId, response.composition, highlightedComment))
         if (response.composition.length <= 0 && lastAsciiTipsText != asciiTipsText(response.status)) {
             showAsciiSwitchTips(response.status)
         }
-        when (val candidates = response.candidates) {
+        when (candidates) {
             is Candidates.Paged -> handleRimeMessage(7, arrayOf(candidates))
             is Candidates.Bulk -> handleRimeMessage(9, arrayOf(candidates))
         }
@@ -471,6 +510,9 @@ class Rime :
     }
 
     companion object {
+        private const val INITIAL_STATUS_SYNC_ATTEMPTS = 50
+        private const val INITIAL_STATUS_SYNC_INTERVAL_MS = 100L
+
         private val messageFlow_ =
             MutableSharedFlow<RimeMessage<*>>(
                 extraBufferCapacity = 15,
