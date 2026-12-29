@@ -5,8 +5,8 @@
 
 package com.osfans.trime.ui.main
 
-import android.os.Bundle
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.fragment.app.activityViewModels

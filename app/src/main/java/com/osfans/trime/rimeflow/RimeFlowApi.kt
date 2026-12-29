@@ -58,61 +58,52 @@ object RimeFlowApi {
         }
     }
 
-    fun registerDevice(identity: JSONObject): JSONObject =
-        request(
-            "POST",
-            "/api/v1/devices/register",
-            body =
-                JSONObject()
-                    .put("device_id", identity.getString("device_id"))
-                    .put("display_name", identity.getString("display_name"))
-                    .put("platform", identity.getString("platform"))
-                    .put("ed25519_public_key", identity.getString("ed25519_public_key"))
-                    .put("x25519_public_key", identity.getString("x25519_public_key")),
-        )
+    fun registerDevice(identity: JSONObject): JSONObject = request(
+        "POST",
+        "/api/v1/devices/register",
+        body =
+        JSONObject()
+            .put("device_id", identity.getString("device_id"))
+            .put("display_name", identity.getString("display_name"))
+            .put("platform", identity.getString("platform"))
+            .put("ed25519_public_key", identity.getString("ed25519_public_key"))
+            .put("x25519_public_key", identity.getString("x25519_public_key")),
+    )
 
-    fun createInvite(token: String, invite: JSONObject): JSONObject =
-        request("POST", "/api/v1/pairing/invites", token, invite)
+    fun createInvite(token: String, invite: JSONObject): JSONObject = request("POST", "/api/v1/pairing/invites", token, invite)
 
-    fun joinInvite(inviteId: String, body: JSONObject): JSONObject =
-        request("POST", "/api/v1/pairing/invites/${encode(inviteId)}/join", body = body)
+    fun joinInvite(inviteId: String, body: JSONObject): JSONObject = request("POST", "/api/v1/pairing/invites/${encode(inviteId)}/join", body = body)
 
-    fun getPairingRequest(requestId: String, secret: String): JSONObject =
-        request(
-            "GET",
-            "/api/v1/pairing/requests/${encode(requestId)}?secret=${encode(secret)}",
-        )
+    fun getPairingRequest(requestId: String, secret: String): JSONObject = request(
+        "GET",
+        "/api/v1/pairing/requests/${encode(requestId)}?secret=${encode(secret)}",
+    )
 
-    fun listPairingRequests(token: String, inviteId: String): JSONObject =
-        request(
-            "GET",
-            "/api/v1/pairing/requests?invite_id=${encode(inviteId)}",
-            token,
-        )
+    fun listPairingRequests(token: String, inviteId: String): JSONObject = request(
+        "GET",
+        "/api/v1/pairing/requests?invite_id=${encode(inviteId)}",
+        token,
+    )
 
-    fun confirmRequest(token: String, requestId: String, confirmPayload: String): JSONObject =
-        request(
-            "POST",
-            "/api/v1/pairing/requests/${encode(requestId)}/confirm",
-            token,
-            JSONObject().put("confirm_payload", confirmPayload),
-        )
+    fun confirmRequest(token: String, requestId: String, confirmPayload: String): JSONObject = request(
+        "POST",
+        "/api/v1/pairing/requests/${encode(requestId)}/confirm",
+        token,
+        JSONObject().put("confirm_payload", confirmPayload),
+    )
 
     fun listDevices(token: String): JSONObject = request("GET", "/api/v1/devices", token)
 
-    fun sendMessage(token: String, envelope: JSONObject): JSONObject =
-        request("POST", "/api/v1/messages", token, envelope)
+    fun sendMessage(token: String, envelope: JSONObject): JSONObject = request("POST", "/api/v1/messages", token, envelope)
 
-    fun pendingMessages(token: String, after: Long, limit: Int = 100): JSONObject =
-        request("GET", "/api/v1/messages/pending?after=$after&limit=$limit", token)
+    fun pendingMessages(token: String, after: Long, limit: Int = 100): JSONObject = request("GET", "/api/v1/messages/pending?after=$after&limit=$limit", token)
 
-    fun ackMessage(token: String, serverSequence: Long): JSONObject =
-        request(
-            "POST",
-            "/api/v1/messages/ack",
-            token,
-            JSONObject().put("server_sequence", serverSequence),
-        )
+    fun ackMessage(token: String, serverSequence: Long): JSONObject = request(
+        "POST",
+        "/api/v1/messages/ack",
+        token,
+        JSONObject().put("server_sequence", serverSequence),
+    )
 
     fun syncStatus(token: String): JSONObject = request("GET", "/api/v1/sync/status", token)
 

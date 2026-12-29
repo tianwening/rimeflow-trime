@@ -39,17 +39,23 @@ object RimeFlowSyncManager {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val seenMessages =
         object : LinkedHashMap<String, Boolean>() {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
-                size > 512
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 512
         }
 
     @Volatile private var started = false
+
     @Volatile private var connected = false
+
     @Volatile private var fatalAuthError = false
+
     @Volatile private var statusText = "未连接"
+
     @Volatile private var cursor = 0L
+
     @Volatile private var ignoreClipboardText: String? = null
+
     @Volatile private var lastLocalText: String? = null
+
     @Volatile private var lastLocalAt = 0L
     private var socket: WebSocket? = null
     private var reconnectJob: Job? = null
@@ -212,7 +218,11 @@ object RimeFlowSyncManager {
     }
 
     private fun handleFrame(text: String) {
-        val frame = try { JSONObject(text) } catch (_: Exception) { return }
+        val frame = try {
+            JSONObject(text)
+        } catch (_: Exception) {
+            return
+        }
         when (frame.optString("type")) {
             "hello_ok" -> {
                 reconnectAttempt = 0
@@ -227,11 +237,13 @@ object RimeFlowSyncManager {
                         .toString(),
                 )
             }
+
             "message" -> {
                 val sequence = frame.optLong("server_sequence")
                 val envelope = frame.optJSONObject("envelope")
                 scope.launch { processIncoming(sequence, envelope) }
             }
+
             "pending_result" -> {
                 val messages = frame.optJSONArray("messages") ?: return
                 scope.launch {
@@ -247,6 +259,7 @@ object RimeFlowSyncManager {
                     }
                 }
             }
+
             "error" -> {
                 val code = frame.optString("code")
                 if (code == "unauthorized_device" || code == "device_revoked") {
@@ -307,7 +320,11 @@ object RimeFlowSyncManager {
             ack(sequence)
             return
         }
-        val payload = try { JSONObject(opened.optString("plaintext")) } catch (_: Exception) { null }
+        val payload = try {
+            JSONObject(opened.optString("plaintext"))
+        } catch (_: Exception) {
+            null
+        }
         if (payload == null) {
             ack(sequence)
             return
@@ -428,18 +445,16 @@ object RimeFlowSyncManager {
         return null
     }
 
-    private fun parsePeers(): JSONArray =
-        try {
-            JSONArray(RimeFlowStore.peersJson)
-        } catch (_: Exception) {
-            JSONArray()
-        }
+    private fun parsePeers(): JSONArray = try {
+        JSONArray(RimeFlowStore.peersJson)
+    } catch (_: Exception) {
+        JSONArray()
+    }
 
-    private fun peerPublicJson(peer: JSONObject): JSONObject =
-        JSONObject()
-            .put("device_id", peer.getString("device_id"))
-            .put("ed25519_public_key", peer.getString("ed25519_public_key"))
-            .put("x25519_public_key", peer.getString("x25519_public_key"))
+    private fun peerPublicJson(peer: JSONObject): JSONObject = JSONObject()
+        .put("device_id", peer.getString("device_id"))
+        .put("ed25519_public_key", peer.getString("ed25519_public_key"))
+        .put("x25519_public_key", peer.getString("x25519_public_key"))
 
     private fun sha256Hex(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)

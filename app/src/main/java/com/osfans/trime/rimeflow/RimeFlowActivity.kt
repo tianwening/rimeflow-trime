@@ -294,52 +294,47 @@ class RimeFlowActivity : Activity() {
         }
     }
 
-    private fun title(text: String): TextView =
-        TextView(this).apply {
-            this.text = text
-            textSize = 22f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(8), 0, dp(12))
-        }
+    private fun title(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 22f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(8), 0, dp(12))
+    }
 
-    private fun section(text: String): TextView =
-        TextView(this).apply {
-            this.text = text
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(20), 0, dp(6))
-        }
+    private fun section(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 17f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(20), 0, dp(6))
+    }
 
-    private fun body(text: String): TextView =
-        TextView(this).apply {
-            this.text = text
-            textSize = 14f
-            setPadding(0, dp(4), 0, dp(8))
-        }
+    private fun body(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 14f
+        setPadding(0, dp(4), 0, dp(8))
+    }
 
-    private fun input(hintText: String, initial: String): EditText =
-        EditText(this).apply {
-            hint = hintText
-            setText(initial)
-            textSize = 14f
-            layoutParams =
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-        }
+    private fun input(hintText: String, initial: String): EditText = EditText(this).apply {
+        hint = hintText
+        setText(initial)
+        textSize = 14f
+        layoutParams =
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+    }
 
-    private fun button(text: String, onClick: () -> Unit): Button =
-        Button(this).apply {
-            this.text = text
-            isAllCaps = false
-            setOnClickListener { onClick() }
-            layoutParams =
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-        }
+    private fun button(text: String, onClick: () -> Unit): Button = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        setOnClickListener { onClick() }
+        layoutParams =
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
