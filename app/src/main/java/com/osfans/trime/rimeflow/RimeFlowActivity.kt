@@ -5,11 +5,12 @@
 
 package com.osfans.trime.rimeflow
 
-import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
@@ -18,16 +19,25 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.osfans.trime.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-class RimeFlowActivity : Activity() {
+class RimeFlowActivity : ComponentActivity() {
+    private var joining = false
+    private val scanner = registerForActivityResult(ScanContract()) { result ->
+        result.contents?.let { reviewInvitation(it) }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var serverUrlInput: EditText
     private lateinit var deviceNameInput: EditText
@@ -83,18 +93,24 @@ class RimeFlowActivity : Activity() {
             },
         )
 
+        root.addView(
+            button("扫码添加电脑") {
+                if (!joining) {
+                    scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("扫描电脑上显示的 RimeFlow 配对码").setBeepEnabled(false))
+                }
+            },
+        )
         root.addView(section("配对：邀请方"))
         root.addView(
             button("创建一次性配对邀请") {
                 runTask {
                     val invite = RimeFlowPairing.createInvite()
-                    inviteIdInput.setText(invite.getString("invite_id"))
-                    inviteSecretInput.setText(invite.getString("invite_secret"))
-                    invitePayloadInput.setText(invite.getString("invite_payload"))
-                    "配对邀请已创建（10 分钟内有效）\n" +
-                        "invite_id: ${invite.getString("invite_id")}\n" +
-                        "invite_secret: ${invite.getString("invite_secret")}\n" +
-                        "invite_payload 已填入下方输入框，请交给另一台设备。"
+                    withContext(Dispatchers.Main) {
+                        inviteIdInput.setText(invite.getString("invite_id"))
+                        inviteSecretInput.setText(invite.getString("invite_secret"))
+                        invitePayloadInput.setText(invite.getString("invite_payload"))
+                    }
+                    "一次性邀请已创建（10 分钟内有效）"
                 }
             },
         )
@@ -123,25 +139,25 @@ class RimeFlowActivity : Activity() {
             },
         )
         root.addView(
-            button("确认首个待确认请求") {
-                runTask {
-                    val inviteId = inviteIdInput.text.toString().trim().ifBlank { RimeFlowStore.lastInviteId }
-                    if (pendingRequests.length() == 0) {
-                        val requests = RimeFlowPairing.listPendingRequests(inviteId)
-                        pendingRequests = requests
+            button("选择要允许的设备") {
+                val inviteId = RimeFlowStore.lastInviteId
+                val requests = pendingRequests
+                if (requests.length() == 0) {
+                    output.text = "请先查询待确认请求"
+                } else {
+                    val labels = Array(requests.length()) { i ->
+                        val payload = JSONObject(requests.getJSONObject(i).getString("join_payload"))
+                        payload.getString("joiner_display_name") + "\n" + payload.getString("joiner_ed25519_public_key")
                     }
-                    if (pendingRequests.length() == 0) {
-                        throw RimeFlowApiException("没有待确认的请求")
-                    }
-                    val request = pendingRequests.getJSONObject(0)
-                    val result =
-                        RimeFlowPairing.confirmRequest(
-                            inviteId,
-                            request.getString("request_id"),
-                            request.getString("join_payload"),
-                        )
-                    pendingRequests = JSONArray()
-                    "已确认设备 ${request.getString("device_id")}：${result.optString("status")}"
+                    AlertDialog.Builder(this).setTitle("核对手机上的公钥后选择设备")
+                        .setItems(labels) { _, i ->
+                            val selected = requests.getJSONObject(i)
+                            runTask {
+                                RimeFlowPairing.confirmRequest(inviteId, selected.getString("request_id"), selected.getString("join_payload"))
+                                withContext(Dispatchers.Main) { pendingRequests = JSONArray() }
+                                "设备已确认"
+                            }
+                        }.setNegativeButton("取消", null).show()
                 }
             },
         )
@@ -259,6 +275,75 @@ class RimeFlowActivity : Activity() {
         scope.cancel()
         super.onDestroy()
     }
+
+    private fun reviewInvitation(raw: String) {
+        val uri = Uri.parse(raw)
+        val server = uri.getQueryParameterSafely("server_url") ?: ""
+        val origin = Uri.parse(server)
+        val payloadText = uri.getQueryParameterSafely("invite_payload") ?: ""
+        val id = uri.getQueryParameterSafely("invite_id") ?: ""
+        val secret = uri.getQueryParameterSafely("invite_secret") ?: ""
+        val payload = runCatching { JSONObject(payloadText) }.getOrNull()
+        val isLocalDebugHttp =
+            BuildConfig.DEBUG &&
+                origin.scheme == "http" &&
+                origin.host in setOf("10.0.2.2", "127.0.0.1", "localhost")
+        val schemeOk = origin.scheme == "https" || isLocalDebugHttp
+        if (raw.length > 10000 || uri.scheme != "rimeflow" || uri.authority != "pair" ||
+            !schemeOk || origin.host.isNullOrEmpty() || origin.userInfo != null ||
+            origin.query != null || origin.fragment != null || origin.path.orEmpty().trim('/').isNotEmpty() ||
+            id.isBlank() || secret.isBlank() || payload == null || payload.optString("invite_id") != id ||
+            payload.optLong("expires_at_unix_ms") <= System.currentTimeMillis()
+        ) {
+            output.text = "二维码无效或已过期，请在电脑上重新创建邀请"
+            return
+        }
+        if (RimeFlowStore.token.isNotBlank() && RimeFlowStore.serverUrl.trimEnd('/') != server.trimEnd('/')) {
+            output.text = "此设备已关联其他服务器"
+            return
+        }
+        AlertDialog.Builder(this).setTitle("加入这台电脑的设备组？")
+            .setMessage(payload.optString("inviter_display_name") + "\n" + server)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("申请加入") { _, _ ->
+                if (joining) return@setPositiveButton
+                joining = true
+                val name = deviceNameInput.text.toString().trim()
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { RimeFlowPairing.acceptInvite(server, id, secret, payloadText, name) }
+                        val publicKey = RimeFlowCore.exportState().getJSONObject("state").getJSONObject("identity").getString("ed25519_public_key")
+                        output.text = "请在电脑上核对本机公钥，再点允许：\n" + publicKey
+                        while (System.currentTimeMillis() < payload.optLong("expires_at_unix_ms")) {
+                            delay(1500)
+                            val result = withContext(Dispatchers.IO) { RimeFlowPairing.pollJoinResult() }
+                            when (result.optString("status")) {
+                                "pending" -> continue
+
+                                "confirmed" -> {
+                                    if (!result.optBoolean("token_delivered", true)) break
+                                    RimeFlowStore.enabled = true
+                                    enableSwitch.isChecked = true
+                                    RimeFlowSyncManager.restart()
+                                    refreshDeviceInfo()
+                                    output.text = "配对成功"
+                                    return@launch
+                                }
+
+                                else -> break
+                            }
+                        }
+                        output.text = "邀请已结束，请重新扫码"
+                    } catch (_: Exception) {
+                        output.text = "配对中断，请检查连接并查询配对结果"
+                    } finally {
+                        joining = false
+                    }
+                }
+            }.show()
+    }
+
+    private fun Uri.getQueryParameterSafely(key: String): String? = if (isHierarchical) getQueryParameter(key) else null
 
     private fun applyDeepLink() {
         val data = intent?.data

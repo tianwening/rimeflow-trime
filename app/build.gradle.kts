@@ -81,6 +81,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -151,6 +152,8 @@ dependencies {
     implementation(libs.flexbox)
     implementation(libs.bravh)
     implementation(libs.timber)
+    coreLibraryDesugaring(libs.desugar.jdk)
+    implementation(libs.zxing.embedded)
     implementation(libs.okhttp)
     implementation(libs.xxpermissions)
     implementation(libs.kodein.di)

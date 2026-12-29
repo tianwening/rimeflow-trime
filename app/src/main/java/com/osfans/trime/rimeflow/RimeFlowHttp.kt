@@ -34,6 +34,8 @@ object RimeFlowHttp {
     private val baseClient: OkHttpClient =
         OkHttpClient
             .Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS)
             .build()
 

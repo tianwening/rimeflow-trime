@@ -11,6 +11,8 @@ iconics = "5.4.0"
 okhttp = "4.12.0"
 
 [libraries]
+zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version = "4.3.0" }
+desugar-jdk = { module = "com.android.tools:desugar_jdk_libs", version = "2.1.5" }
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlinx-coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version = "1.10.2" }
