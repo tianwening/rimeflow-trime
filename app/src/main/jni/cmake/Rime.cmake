@@ -33,3 +33,8 @@ target_compile_options(
 target_link_libraries(rime-static PRIVATE trime-reproducible-build)
 target_link_libraries(rime-lua-objs PRIVATE trime-reproducible-build)
 target_link_libraries(rime-octagram-objs PRIVATE trime-reproducible-build)
+if(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND ANDROID_PLATFORM_LEVEL LESS 24)
+  # Lua 5.4's lprefix.h defines _FILE_OFFSET_BITS=64, which triggers Bionic's
+  # __USE_FILE_OFFSET64 guard and hides fseeko/ftello on 32-bit Android API < 24.
+  target_compile_definitions(rime-lua-objs PRIVATE _FILE_OFFSET_BITS=32)
+endif()

@@ -12,6 +12,7 @@ import org.json.JSONObject
 
 object RimeFlowStore {
     private const val PREFS_NAME = "rimeflow_sync"
+    private const val SECRET_PREFS_NAME = "rimeflow_sync_secrets"
     private const val KEY_CLIENT_STATE = "client_state_json"
     private const val KEY_SERVER_URL = "server_url"
     private const val KEY_ENABLED = "enabled"
@@ -31,7 +32,19 @@ object RimeFlowStore {
     private const val KEY_JOIN_INVITE_PAYLOAD = "join_invite_payload"
     private const val KEY_JOIN_ATTEMPT = "join_attempt_json"
 
+    private val SENSITIVE_KEYS =
+        listOf(
+            KEY_CLIENT_STATE,
+            KEY_IDENTITY,
+            KEY_TOKEN,
+            KEY_JOIN_SECRET,
+            KEY_JOIN_INVITE_PAYLOAD,
+            KEY_JOIN_ATTEMPT,
+        )
+
     private lateinit var prefs: SharedPreferences
+    private lateinit var secretPrefs: SharedPreferences
+    private lateinit var secretCipher: RimeFlowSecretCipher
 
     lateinit var appContext: Context
         private set
@@ -39,15 +52,84 @@ object RimeFlowStore {
     @Synchronized
     fun init(context: Context) {
         appContext = context.applicationContext
-        if (::prefs.isInitialized) {
+        if (::prefs.isInitialized && ::secretPrefs.isInitialized && ::secretCipher.isInitialized) {
             return
         }
         prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        secretPrefs = appContext.getSharedPreferences(SECRET_PREFS_NAME, Context.MODE_PRIVATE)
+        secretCipher = AndroidKeystoreSecretCipherFactory.create(appContext, secretPrefs)
+        migrateLegacySecretsLocked()
+    }
+
+    @Synchronized
+    internal fun initForTest(
+        plainPrefs: SharedPreferences,
+        encryptedPrefs: SharedPreferences,
+        cipher: RimeFlowSecretCipher,
+    ) {
+        prefs = plainPrefs
+        secretPrefs = encryptedPrefs
+        secretCipher = cipher
+        migrateLegacySecretsLocked()
     }
 
     private fun p(): SharedPreferences {
         check(::prefs.isInitialized) { "RimeFlowStore is not initialized" }
         return prefs
+    }
+
+    private fun sp(): SharedPreferences {
+        check(::secretPrefs.isInitialized) { "RimeFlowStore is not initialized" }
+        return secretPrefs
+    }
+
+    private fun cipher(): RimeFlowSecretCipher {
+        check(::secretCipher.isInitialized) { "RimeFlowStore is not initialized" }
+        return secretCipher
+    }
+
+    private fun migrateLegacySecretsLocked() {
+        val legacyKeysPresent = SENSITIVE_KEYS.filter { prefs.contains(it) }
+        if (legacyKeysPresent.isEmpty()) {
+            return
+        }
+        val secretEditor = secretPrefs.edit()
+        var wroteSecret = false
+        for (key in legacyKeysPresent) {
+            val legacyValue = prefs.getString(key, "") ?: ""
+            if (legacyValue.isNotEmpty() && !secretPrefs.contains(key)) {
+                secretEditor.putString(key, secretCipher.encrypt(key, legacyValue))
+                wroteSecret = true
+            }
+        }
+        if (!wroteSecret || secretEditor.commit()) {
+            val plainEditor = prefs.edit()
+            for (key in legacyKeysPresent) {
+                plainEditor.remove(key)
+            }
+            plainEditor.apply()
+        }
+    }
+
+    private fun getSecretString(key: String): String {
+        val stored = sp().getString(key, "") ?: ""
+        if (stored.isEmpty()) {
+            return ""
+        }
+        return cipher().decrypt(key, stored) ?: ""
+    }
+
+    private fun putSecretString(
+        key: String,
+        value: String,
+    ) {
+        val editor = sp().edit()
+        if (value.isEmpty()) {
+            editor.remove(key)
+        } else {
+            editor.putString(key, cipher().encrypt(key, value))
+        }
+        editor.apply()
     }
 
     var serverUrl: String
@@ -67,12 +149,12 @@ object RimeFlowStore {
         set(value) = p().edit().putBoolean(KEY_SYNC_CLIPBOARD, value).apply()
 
     var identityJson: String
-        get() = p().getString(KEY_IDENTITY, "")!!
-        set(value) = p().edit().putString(KEY_IDENTITY, value).apply()
+        get() = getSecretString(KEY_IDENTITY)
+        set(value) = putSecretString(KEY_IDENTITY, value)
 
     var token: String
-        get() = p().getString(KEY_TOKEN, "")!!
-        set(value) = p().edit().putString(KEY_TOKEN, value).apply()
+        get() = getSecretString(KEY_TOKEN)
+        set(value) = putSecretString(KEY_TOKEN, value)
 
     var deviceId: String
         get() = p().getString(KEY_DEVICE_ID, "")!!
@@ -103,30 +185,32 @@ object RimeFlowStore {
         set(value) = p().edit().putString(KEY_JOIN_REQUEST_ID, value).apply()
 
     var joinSecret: String
-        get() = p().getString(KEY_JOIN_SECRET, "")!!
-        set(value) = p().edit().putString(KEY_JOIN_SECRET, value).apply()
+        get() = getSecretString(KEY_JOIN_SECRET)
+        set(value) = putSecretString(KEY_JOIN_SECRET, value)
 
     var joinInviteId: String
         get() = p().getString(KEY_JOIN_INVITE_ID, "")!!
         set(value) = p().edit().putString(KEY_JOIN_INVITE_ID, value).apply()
 
     var joinInvitePayload: String
-        get() = p().getString(KEY_JOIN_INVITE_PAYLOAD, "")!!
-        set(value) = p().edit().putString(KEY_JOIN_INVITE_PAYLOAD, value).apply()
+        get() = getSecretString(KEY_JOIN_INVITE_PAYLOAD)
+        set(value) = putSecretString(KEY_JOIN_INVITE_PAYLOAD, value)
 
     fun clearJoinState() {
         p().edit()
             .putString(KEY_JOIN_REQUEST_ID, "")
-            .putString(KEY_JOIN_SECRET, "")
             .putString(KEY_JOIN_INVITE_ID, "")
-            .putString(KEY_JOIN_INVITE_PAYLOAD, "")
-            .putString(KEY_JOIN_ATTEMPT, "")
+            .apply()
+        sp().edit()
+            .remove(KEY_JOIN_SECRET)
+            .remove(KEY_JOIN_INVITE_PAYLOAD)
+            .remove(KEY_JOIN_ATTEMPT)
             .apply()
     }
 
     var joinAttemptJson: String
         get() {
-            val stored = p().getString(KEY_JOIN_ATTEMPT, "")!!
+            val stored = getSecretString(KEY_JOIN_ATTEMPT)
             if (stored.isNotBlank()) {
                 return stored
             }
@@ -145,7 +229,7 @@ object RimeFlowStore {
                 .put("expires_at", 0L)
                 .toString()
         }
-        set(value) = p().edit().putString(KEY_JOIN_ATTEMPT, value).apply()
+        set(value) = putSecretString(KEY_JOIN_ATTEMPT, value)
 
     /**
      * Loads the persisted [ClientState] JSON. Older installs only stored the
@@ -153,7 +237,7 @@ object RimeFlowStore {
      * so existing pairings survive the upgrade.
      */
     fun loadClientStateJson(): String {
-        val stored = p().getString(KEY_CLIENT_STATE, "")!!
+        val stored = getSecretString(KEY_CLIENT_STATE)
         if (stored.isNotBlank()) {
             return stored
         }
@@ -195,13 +279,10 @@ object RimeFlowStore {
         }
         val identity = state.optJSONObject("identity")
         val editor = p().edit()
-        editor.putString(KEY_CLIENT_STATE, stateJson)
         val serverUrl = state.optString("server_url")
         if (serverUrl.isNotBlank()) {
             editor.putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
         }
-        editor.putString(KEY_TOKEN, state.optString("token"))
-        editor.putString(KEY_IDENTITY, identity?.toString() ?: "")
         editor.putString(KEY_DEVICE_ID, identity?.optString("device_id") ?: "")
         val displayName = identity?.optString("display_name") ?: ""
         if (displayName.isNotBlank()) {
@@ -213,5 +294,21 @@ object RimeFlowStore {
         editor.putBoolean(KEY_SYNC_CLIPBOARD, state.optBoolean("sync_clipboard", true))
         editor.putBoolean(KEY_AUTO_WRITE, state.optBoolean("auto_write", false))
         editor.apply()
+
+        val secretEditor = sp().edit()
+        val tokenValue = state.optString("token")
+        val identityValue = identity?.toString() ?: ""
+        secretEditor.putString(KEY_CLIENT_STATE, cipher().encrypt(KEY_CLIENT_STATE, stateJson))
+        if (tokenValue.isEmpty()) {
+            secretEditor.remove(KEY_TOKEN)
+        } else {
+            secretEditor.putString(KEY_TOKEN, cipher().encrypt(KEY_TOKEN, tokenValue))
+        }
+        if (identityValue.isEmpty()) {
+            secretEditor.remove(KEY_IDENTITY)
+        } else {
+            secretEditor.putString(KEY_IDENTITY, cipher().encrypt(KEY_IDENTITY, identityValue))
+        }
+        secretEditor.apply()
     }
 }

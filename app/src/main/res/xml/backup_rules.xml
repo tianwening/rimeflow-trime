@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 RimeFlow contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<full-backup-content>
+    <!-- Exclude RimeFlow sync credentials, private keys, tokens, and device binding state -->
+    <exclude domain="sharedpref" path="rimeflow_sync_secrets.xml" />
+    <exclude domain="sharedpref" path="rimeflow_sync.xml" />
+</full-backup-content>
