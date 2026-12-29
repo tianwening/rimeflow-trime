@@ -7,9 +7,12 @@ package com.osfans.trime.rimeflow
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 
 object RimeFlowStore {
     private const val PREFS_NAME = "rimeflow_sync"
+    private const val KEY_CLIENT_STATE = "client_state_json"
     private const val KEY_SERVER_URL = "server_url"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_AUTO_WRITE = "auto_write"
@@ -26,6 +29,7 @@ object RimeFlowStore {
     private const val KEY_JOIN_SECRET = "join_secret"
     private const val KEY_JOIN_INVITE_ID = "join_invite_id"
     private const val KEY_JOIN_INVITE_PAYLOAD = "join_invite_payload"
+    private const val KEY_JOIN_ATTEMPT = "join_attempt_json"
 
     private lateinit var prefs: SharedPreferences
 
@@ -116,6 +120,98 @@ object RimeFlowStore {
             .putString(KEY_JOIN_SECRET, "")
             .putString(KEY_JOIN_INVITE_ID, "")
             .putString(KEY_JOIN_INVITE_PAYLOAD, "")
+            .putString(KEY_JOIN_ATTEMPT, "")
             .apply()
+    }
+
+    var joinAttemptJson: String
+        get() {
+            val stored = p().getString(KEY_JOIN_ATTEMPT, "")!!
+            if (stored.isNotBlank()) {
+                return stored
+            }
+            val requestId = joinRequestId
+            val secret = joinSecret
+            val inviteId = joinInviteId
+            val invitePayload = joinInvitePayload
+            if (requestId.isEmpty() || secret.isEmpty()) {
+                return ""
+            }
+            return JSONObject()
+                .put("invite_id", inviteId)
+                .put("invite_payload", invitePayload)
+                .put("request_id", requestId)
+                .put("request_secret", secret)
+                .put("expires_at", 0L)
+                .toString()
+        }
+        set(value) = p().edit().putString(KEY_JOIN_ATTEMPT, value).apply()
+
+    /**
+     * Loads the persisted [ClientState] JSON. Older installs only stored the
+     * individual legacy keys; they are folded into a state object on first run
+     * so existing pairings survive the upgrade.
+     */
+    fun loadClientStateJson(): String {
+        val stored = p().getString(KEY_CLIENT_STATE, "")!!
+        if (stored.isNotBlank()) {
+            return stored
+        }
+        val state = JSONObject()
+        state.put("server_url", serverUrl)
+        state.put("token", token)
+        state.put("group_id", groupId)
+        state.put("cursor", lastCursor)
+        state.put("sync_clipboard", syncClipboard)
+        state.put("auto_write", autoWrite)
+        val identity = identityJson
+        if (identity.isNotBlank()) {
+            try {
+                state.put("identity", JSONObject(identity))
+            } catch (_: Exception) {
+                // Ignore malformed legacy identity; it will be regenerated on pairing.
+            }
+        }
+        val peers = peersJson
+        if (peers.isNotBlank()) {
+            try {
+                state.put("peers", JSONArray(peers))
+            } catch (_: Exception) {
+                // Ignore malformed legacy peers; the next refresh replaces them.
+            }
+        }
+        return state.toString()
+    }
+
+    /**
+     * Persists a [ClientState] snapshot exported by the Rust core and mirrors
+     * the derived fields legacy UI code reads into individual prefs keys.
+     */
+    fun saveClientState(stateJson: String) {
+        val state = try {
+            JSONObject(stateJson)
+        } catch (_: Exception) {
+            return
+        }
+        val identity = state.optJSONObject("identity")
+        val editor = p().edit()
+        editor.putString(KEY_CLIENT_STATE, stateJson)
+        val serverUrl = state.optString("server_url")
+        if (serverUrl.isNotBlank()) {
+            editor.putString(KEY_SERVER_URL, serverUrl.trimEnd('/'))
+        }
+        editor.putString(KEY_TOKEN, state.optString("token"))
+        editor.putString(KEY_IDENTITY, identity?.toString() ?: "")
+        editor.putString(KEY_DEVICE_ID, identity?.optString("device_id") ?: "")
+        val displayName = identity?.optString("display_name") ?: ""
+        if (displayName.isNotBlank()) {
+            editor.putString(KEY_DEVICE_NAME, displayName)
+        }
+        editor.putString(KEY_GROUP_ID, state.optString("group_id"))
+        editor.putLong(KEY_LAST_CURSOR, state.optLong("cursor"))
+        editor.putString(KEY_PEERS, state.optJSONArray("peers")?.toString() ?: "[]")
+        editor.putBoolean(KEY_SYNC_CLIPBOARD, state.optBoolean("sync_clipboard", true))
+        editor.putBoolean(KEY_AUTO_WRITE, state.optBoolean("auto_write", false))
+        editor.apply()
     }
 }

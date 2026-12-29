@@ -22,49 +22,37 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
+/**
+ * Android transport adapter for the shared Rust sync core.
+ *
+ * The state machine (WebSocket lifecycle, reconnect backoff, cursor, ACK,
+ * message dedup, echo suppression, encryption, pairing) lives in
+ * `rimeflow-sync-core`. This object only performs OkHttp calls, writes the
+ * Android clipboard / clipboard history, persists snapshots and reports
+ * status text.
+ */
 object RimeFlowSyncManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client =
-        OkHttpClient
-            .Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.SECONDS)
-            .pingInterval(30, TimeUnit.SECONDS)
-            .build()
+    private val wsClient: OkHttpClient = RimeFlowHttp.newWebSocketClient()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val seenMessages =
-        object : LinkedHashMap<String, Boolean>() {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 512
-        }
 
     @Volatile private var started = false
 
-    @Volatile private var connected = false
-
-    @Volatile private var fatalAuthError = false
+    @Volatile private var socket: WebSocket? = null
 
     @Volatile private var statusText = "未连接"
 
-    @Volatile private var cursor = 0L
+    @Volatile private var listener: ((String) -> Unit)? = null
 
-    @Volatile private var ignoreClipboardText: String? = null
-
-    @Volatile private var lastLocalText: String? = null
-
-    @Volatile private var lastLocalAt = 0L
-    private var socket: WebSocket? = null
     private var reconnectJob: Job? = null
-    private var reconnectAttempt = 0
-    private var listener: ((String) -> Unit)? = null
+
+    private var socketGeneration: Int = 0
 
     fun init(context: Context) {
         RimeFlowStore.init(context)
-        cursor = RimeFlowStore.lastCursor
+        RimeFlowCore.init(context)
     }
 
     fun setStatusListener(callback: ((String) -> Unit)?) {
@@ -75,7 +63,7 @@ object RimeFlowSyncManager {
     fun currentStatus(): String = statusText
 
     fun onImeStarted() {
-        if (RimeFlowStore.enabled && RimeFlowStore.token.isNotEmpty()) {
+        if (RimeFlowStore.enabled) {
             start()
         }
     }
@@ -86,7 +74,7 @@ object RimeFlowSyncManager {
 
     fun restart() {
         stop()
-        if (RimeFlowStore.enabled && RimeFlowStore.token.isNotEmpty()) {
+        if (RimeFlowStore.enabled) {
             start()
         }
     }
@@ -96,250 +84,261 @@ object RimeFlowSyncManager {
         if (started) {
             return
         }
-        if (!RimeFlowStore.enabled || RimeFlowStore.token.isEmpty()) {
+        if (!RimeFlowStore.enabled) {
             updateStatus("同步未开启")
             return
         }
+        val startedResult = RimeFlowCore.start()
+        if (!startedResult.optBoolean("ok")) {
+            if (startedResult.optString("error") == "auth_revoked") {
+                updateStatus("设备未授权，请重新配对")
+            } else {
+                updateStatus("同步未开启")
+            }
+            return
+        }
         started = true
-        fatalAuthError = false
-        reconnectAttempt = 0
-        cursor = maxOf(cursor, RimeFlowStore.lastCursor)
+        reconnectJob?.cancel()
+        reconnectJob = null
         updateStatus("连接中…")
-        connectWebSocket()
+        connectWebSocket(startedResult)
     }
 
     @Synchronized
     fun stop() {
         started = false
-        connected = false
         reconnectJob?.cancel()
         reconnectJob = null
-        socket?.close(1000, "stopped")
+        socketGeneration += 1
+        val current = socket
         socket = null
+        current?.close(1000, "stopped")
+        RimeFlowCore.stop()
         updateStatus("已停止")
     }
 
     fun onLocalClipboard(text: String) {
-        if (!RimeFlowStore.enabled || !RimeFlowStore.syncClipboard) {
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (text == lastLocalText && now - lastLocalAt < 1_500L) {
-            return
-        }
-        lastLocalText = text
-        lastLocalAt = now
-        val ignored = ignoreClipboardText
-        if (ignored != null && ignored == text) {
-            ignoreClipboardText = null
-            return
-        }
-        if (RimeFlowStore.token.isEmpty() || RimeFlowStore.identityJson.isEmpty()) {
+        if (!RimeFlowStore.enabled) {
             return
         }
         scope.launch {
             try {
-                sendClipboardText(text)
+                if (!sendClipboardText(text)) {
+                    updateStatus("发送失败，等待重试")
+                }
             } catch (_: Exception) {
                 updateStatus("发送失败，等待重试")
             }
         }
     }
 
-    private fun wsUrl(): String {
-        val base = RimeFlowStore.serverUrl
-        return when {
-            base.startsWith("https://") -> "wss://" + base.removePrefix("https://") + "/ws"
-            base.startsWith("http://") -> "ws://" + base.removePrefix("http://") + "/ws"
-            else -> "ws://$base/ws"
+    @Synchronized
+    private fun connectWebSocket(startedResult: JSONObject) {
+        if (!started) {
+            return
+        }
+        val wsUrl = startedResult.optString("ws_url")
+        val helloFrame = startedResult.optString("hello_frame")
+        if (wsUrl.isEmpty() || helloFrame.isEmpty()) {
+            return
+        }
+        val generation = socketGeneration + 1
+        socketGeneration = generation
+        val webSocket =
+            wsClient.newWebSocket(
+                Request.Builder().url(wsUrl).build(),
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        webSocket.send(helloFrame)
+                    }
+
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        if (isCurrentSocket(generation)) {
+                            handleFrame(text)
+                        }
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        onSocketTerminated(generation)
+                    }
+
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        onSocketTerminated(generation)
+                    }
+                },
+            )
+        synchronized(this) {
+            if (generation == socketGeneration) {
+                socket = webSocket
+            }
         }
     }
 
     @Synchronized
-    private fun connectWebSocket() {
-        if (!started) {
-            return
+    private fun isCurrentSocket(generation: Int): Boolean = generation == socketGeneration
+
+    private fun onSocketTerminated(generation: Int) {
+        val shouldReconnect =
+            synchronized(this) {
+                if (generation != socketGeneration) {
+                    false
+                } else {
+                    socketGeneration += 1
+                    socket = null
+                    true
+                }
+            }
+        if (shouldReconnect) {
+            scheduleReconnect()
         }
-        val token = RimeFlowStore.token
-        val request = Request.Builder().url(wsUrl()).build()
-        val webSocket =
-            client.newWebSocket(
-                request,
-                object : WebSocketListener() {
-                    override fun onOpen(webSocket: WebSocket, response: Response) {
-                        webSocket.send(
-                            JSONObject()
-                                .put("type", "hello")
-                                .put("protocol_version", 1)
-                                .put("token", token)
-                                .toString(),
-                        )
-                    }
-
-                    override fun onMessage(webSocket: WebSocket, text: String) {
-                        handleFrame(text)
-                    }
-
-                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                        if (socket === webSocket) {
-                            socket = null
-                            connected = false
-                            scheduleReconnect()
-                        }
-                    }
-
-                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                        if (socket === webSocket) {
-                            socket = null
-                            connected = false
-                            scheduleReconnect()
-                        }
-                    }
-                },
-            )
-        socket = webSocket
     }
 
     @Synchronized
     private fun scheduleReconnect() {
-        if (!started || fatalAuthError || reconnectJob?.isActive == true) {
+        if (!started || reconnectJob?.isActive == true) {
             return
         }
+        val result = RimeFlowCore.wsDisconnected()
+        if (!result.optBoolean("ok") || result.isNull("delay_ms")) {
+            return
+        }
+        val delayMs = result.optLong("delay_ms")
         updateStatus("连接断开，重试中…")
-        val delayMs = minOf(60_000L, 1_000L shl minOf(reconnectAttempt, 6))
-        reconnectAttempt += 1
         reconnectJob =
             scope.launch {
                 delay(delayMs)
-                if (started && !fatalAuthError) {
-                    connectWebSocket()
-                }
+                reconnect()
             }
+    }
+
+    @Synchronized
+    private fun reconnect() {
+        reconnectJob = null
+        if (!started) {
+            return
+        }
+        val startedResult = RimeFlowCore.start()
+        if (!startedResult.optBoolean("ok")) {
+            if (startedResult.optString("error") == "auth_revoked") {
+                started = false
+                updateStatus("设备未授权，请重新配对")
+            }
+            return
+        }
+        connectWebSocket(startedResult)
     }
 
     private fun handleFrame(text: String) {
-        val frame = try {
-            JSONObject(text)
-        } catch (_: Exception) {
+        val frameType =
+            try {
+                JSONObject(text).optString("type")
+            } catch (_: Exception) {
+                ""
+            }
+        val result = RimeFlowCore.handleWsFrame(text, System.currentTimeMillis())
+        if (!result.optBoolean("ok")) {
             return
         }
-        when (frame.optString("type")) {
-            "hello_ok" -> {
-                reconnectAttempt = 0
-                connected = true
-                cursor = maxOf(cursor, frame.optLong("cursor", 0L), RimeFlowStore.lastCursor)
-                updateStatus("已连接")
-                socket?.send(
-                    JSONObject()
-                        .put("type", "pending")
-                        .put("after", cursor)
-                        .put("limit", 100)
-                        .toString(),
-                )
+        val actions = result.optJSONArray("actions")
+        if (actions != null) {
+            for (index in 0 until actions.length()) {
+                val action = actions.optJSONObject(index) ?: continue
+                dispatch(action)
             }
-
-            "message" -> {
-                val sequence = frame.optLong("server_sequence")
-                val envelope = frame.optJSONObject("envelope")
-                scope.launch { processIncoming(sequence, envelope) }
-            }
-
-            "pending_result" -> {
-                val messages = frame.optJSONArray("messages") ?: return
-                scope.launch {
-                    var maxSequence = cursor
-                    for (index in 0 until messages.length()) {
-                        val item = messages.optJSONObject(index) ?: continue
-                        val sequence = item.optLong("server_sequence")
-                        processIncoming(sequence, item.optJSONObject("envelope"))
-                        maxSequence = maxOf(maxSequence, sequence)
-                    }
-                    if (maxSequence > cursor || messages.length() > 0) {
-                        ack(maxSequence)
-                    }
-                }
-            }
-
-            "error" -> {
-                val code = frame.optString("code")
-                if (code == "unauthorized_device" || code == "device_revoked") {
-                    fatalAuthError = true
-                    started = false
-                    updateStatus("设备未授权，请重新配对")
-                    socket?.close(1008, code)
-                } else {
-                    updateStatus("服务端错误: $code")
-                }
-            }
+        }
+        if (frameType == "hello_ok") {
+            updateStatus("已连接")
         }
     }
 
-    private suspend fun processIncoming(sequence: Long, envelope: JSONObject?) {
-        if (envelope == null || sequence <= 0) {
+    private fun dispatch(action: JSONObject) {
+        when (action.optString("action")) {
+            "send_frame" -> sendFrame(action.optString("json"))
+
+            "fetch_pending" -> {
+                val frame =
+                    RimeFlowCore.wsPendingFrame(
+                        action.optLong("after"),
+                        action.optInt("limit", 100),
+                    )
+                sendFrame(frame)
+            }
+
+            "refresh_peers" -> refreshPeersAndReplay()
+
+            "emit_clipboard" -> emitClipboard(action)
+
+            "ack" -> sendFrame(RimeFlowCore.wsAckFrame(action.optLong("server_sequence")))
+
+            "fatal_auth" -> {
+                synchronized(this) { started = false }
+                updateStatus("设备未授权，请重新配对")
+            }
+
+            "close" -> {
+                val code = action.optInt("code", 1000)
+                val reason = action.optString("reason")
+                val current =
+                    synchronized(this) {
+                        socketGeneration += 1
+                        val held = socket
+                        socket = null
+                        held
+                    }
+                current?.close(code, reason)
+            }
+
+            "schedule_reconnect" -> scheduleReconnectIn(action.optLong("delay_ms", 0L))
+
+            "server_error" -> updateStatus("服务端错误: ${action.optString("code")}")
+        }
+    }
+
+    private fun sendFrame(frame: String) {
+        if (frame.isEmpty()) {
             return
         }
-        val messageId = envelope.optString("message_id")
-        if (messageId.isNotEmpty()) {
-            val duplicate =
-                synchronized(seenMessages) {
-                    if (seenMessages.containsKey(messageId)) {
-                        true
-                    } else {
-                        seenMessages[messageId] = true
-                        false
-                    }
-                }
-            if (duplicate) {
-                ack(sequence)
+        socket?.send(frame)
+    }
+
+    private fun scheduleReconnectIn(delayMs: Long) {
+        synchronized(this) {
+            if (!started) {
                 return
             }
+            reconnectJob?.cancel()
+            reconnectJob =
+                scope.launch {
+                    delay(delayMs)
+                    reconnect()
+                }
         }
-        val senderId = envelope.optString("sender_device_id")
-        var sender = findPeer(senderId)
-        if (sender == null) {
-            try {
-                RimeFlowPairing.refreshPeers(RimeFlowStore.token)
-                sender = findPeer(senderId)
-            } catch (_: Exception) {
-                sender = null
+    }
+
+    private fun refreshPeersAndReplay() {
+        scope.launch {
+            val refreshed = RimeFlowCore.refreshPeers()
+            if (!refreshed.optBoolean("ok")) {
+                return@launch
             }
+            sendFrame(RimeFlowCore.wsPendingFrame(RimeFlowCore.currentCursor(), 100))
         }
-        if (sender == null) {
-            return
-        }
-        val opened =
-            JSONObject(
-                RimeFlowNative.openEnvelope(
-                    RimeFlowStore.identityJson,
-                    peerPublicJson(sender).toString(),
-                    envelope.toString(),
-                ),
-            )
-        if (!opened.optBoolean("ok")) {
-            updateStatus("解密失败: ${opened.optString("error")}")
-            ack(sequence)
-            return
-        }
-        val payload = try {
-            JSONObject(opened.optString("plaintext"))
-        } catch (_: Exception) {
-            null
-        }
-        if (payload == null) {
-            ack(sequence)
-            return
-        }
+    }
+
+    private fun emitClipboard(action: JSONObject) {
+        val payload = action.optJSONObject("payload") ?: return
         val text = payload.optString("text")
         if (text.isEmpty()) {
-            ack(sequence)
             return
         }
         val copiedAt = payload.optLong("copied_at_unix_ms", System.currentTimeMillis())
-        ClipboardHelper.insertRemote(text, copiedAt)
-        val senderName = sender.optString("display_name").ifBlank { sender.optString("device_id") }
-        updateStatus("已同步来自 $senderName 的剪贴板")
-        if (RimeFlowStore.autoWrite) {
-            ignoreClipboardText = text
+        val senderName =
+            action.optString("sender_display_name").ifBlank { action.optString("sender_device_id") }
+        scope.launch {
+            ClipboardHelper.insertRemote(text, copiedAt)
+            updateStatus("已同步来自 $senderName 的剪贴板")
+        }
+        if (action.optBoolean("should_auto_write")) {
             mainHandler.post {
                 try {
                     val manager =
@@ -347,122 +346,39 @@ object RimeFlowSyncManager {
                             .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     manager.setPrimaryClip(ClipData.newPlainText("RimeFlow", text))
                 } catch (_: Exception) {
-                    ignoreClipboardText = null
+                    // Auto-write is best-effort; the history entry is already stored.
                 }
             }
         }
-        ack(sequence)
     }
 
-    private suspend fun ack(sequence: Long) {
-        if (sequence <= cursor && sequence <= RimeFlowStore.lastCursor) {
-            return
-        }
-        try {
-            RimeFlowApi.ackMessage(RimeFlowStore.token, sequence)
-            cursor = maxOf(cursor, sequence)
-            RimeFlowStore.lastCursor = cursor
-        } catch (_: Exception) {
-            // The next reconnect replays pending messages; text inserts are idempotent.
-        }
-    }
-
-    private suspend fun sendClipboardText(text: String) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        if (bytes.size > 64 * 1024) {
-            return
-        }
-        val identity = RimeFlowStore.identityJson
-        val groupId = RimeFlowStore.groupId
-        if (identity.isEmpty() || groupId.isEmpty()) {
-            return
-        }
-        var peers = activePeers()
-        if (peers.isEmpty()) {
-            RimeFlowPairing.refreshPeers(RimeFlowStore.token)
-            peers = activePeers()
-        }
-        if (peers.isEmpty()) {
-            return
-        }
-        val payload =
-            JSONObject()
-                .put("version", 1)
-                .put("content_type", "text_plain")
-                .put("text", text)
-                .put("digest_sha256", sha256Hex(bytes))
-                .put("byte_len", bytes.size.toLong())
-                .put("copied_at_unix_ms", System.currentTimeMillis())
-                .toString()
-                .toByteArray(Charsets.UTF_8)
-        for (peer in peers) {
-            val sealed =
-                JSONObject(
-                    RimeFlowNative.sealEnvelope(
-                        identity,
-                        peerPublicJson(peer).toString(),
-                        groupId,
-                        "clipboard",
-                        payload,
-                        System.currentTimeMillis(),
-                        0L,
-                    ),
-                )
-            if (!sealed.optBoolean("ok")) {
-                continue
-            }
-            RimeFlowApi.sendMessage(RimeFlowStore.token, sealed.getJSONObject("envelope"))
-        }
-    }
-
-    private fun activePeers(): List<JSONObject> {
-        val result = ArrayList<JSONObject>()
-        val array = parsePeers()
-        for (index in 0 until array.length()) {
-            val peer = array.optJSONObject(index) ?: continue
-            if (peer.optString("device_id") == RimeFlowStore.deviceId) {
-                continue
-            }
-            if (peer.optString("status") != "active") {
-                continue
-            }
-            result.add(peer)
-        }
-        return result
-    }
-
-    private fun findPeer(deviceId: String): JSONObject? {
-        if (deviceId.isEmpty()) {
-            return null
-        }
-        val array = parsePeers()
-        for (index in 0 until array.length()) {
-            val peer = array.optJSONObject(index) ?: continue
-            if (peer.optString("device_id") == deviceId) {
-                return peer
+    private fun sendClipboardText(text: String): Boolean {
+        var prepared = RimeFlowCore.prepareClipboardSend(text, System.currentTimeMillis())
+        if (!prepared.optBoolean("ok") && prepared.optString("error") == "no_active_peers") {
+            if (RimeFlowCore.refreshPeers().optBoolean("ok")) {
+                prepared = RimeFlowCore.prepareClipboardSend(text, System.currentTimeMillis())
             }
         }
-        return null
-    }
-
-    private fun parsePeers(): JSONArray = try {
-        JSONArray(RimeFlowStore.peersJson)
-    } catch (_: Exception) {
-        JSONArray()
-    }
-
-    private fun peerPublicJson(peer: JSONObject): JSONObject = JSONObject()
-        .put("device_id", peer.getString("device_id"))
-        .put("ed25519_public_key", peer.getString("ed25519_public_key"))
-        .put("x25519_public_key", peer.getString("x25519_public_key"))
-
-    private fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        val builder = StringBuilder(digest.size * 2)
-        for (byte in digest) {
-            builder.append("%02x".format(byte))
+        if (!prepared.optBoolean("ok")) {
+            val code = prepared.optString("error")
+            // Oversized text and unconfigured devices are silent no-ops, matching
+            // the previous Android behaviour.
+            return code == "message_too_large" || code == "not_configured"
         }
-        return builder.toString()
+        val requests = prepared.optJSONArray("requests") ?: return true
+        for (index in 0 until requests.length()) {
+            val request = requests.optJSONObject(index) ?: continue
+            val result =
+                try {
+                    RimeFlowCore.execute(request)
+                } catch (_: Exception) {
+                    return false
+                }
+            if (result.status !in 200..299) {
+                return false
+            }
+        }
+        return true
     }
 
     private fun updateStatus(value: String) {

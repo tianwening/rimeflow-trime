@@ -210,14 +210,18 @@ class RimeFlowActivity : Activity() {
             Switch(this).apply {
                 text = "自动写入系统剪贴板"
                 isChecked = RimeFlowStore.autoWrite
-                setOnCheckedChangeListener { _, checked -> RimeFlowStore.autoWrite = checked }
+                setOnCheckedChangeListener { _, checked ->
+                    RimeFlowCore.setOptions(RimeFlowStore.syncClipboard, checked)
+                }
             }
         root.addView(autoWriteSwitch)
         sendSwitch =
             Switch(this).apply {
                 text = "同步本机剪贴板到其他设备"
                 isChecked = RimeFlowStore.syncClipboard
-                setOnCheckedChangeListener { _, checked -> RimeFlowStore.syncClipboard = checked }
+                setOnCheckedChangeListener { _, checked ->
+                    RimeFlowCore.setOptions(checked, RimeFlowStore.autoWrite)
+                }
             }
         root.addView(sendSwitch)
         root.addView(

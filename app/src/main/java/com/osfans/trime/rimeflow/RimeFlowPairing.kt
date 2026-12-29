@@ -8,65 +8,58 @@ package com.osfans.trime.rimeflow
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Pairing flow adapter. All invite payloads, join/confirm signatures and
+ * pairing HTTP request construction happen in the Rust sync core; this object
+ * only executes the returned requests and surfaces the results to the UI.
+ */
 object RimeFlowPairing {
+    private fun unwrap(result: JSONObject): JSONObject {
+        if (!result.optBoolean("ok")) {
+            throw RimeFlowApiException(result.optString("error").ifBlank { "unknown_error" })
+        }
+        return result
+    }
+
     fun ensureLocalIdentity(displayName: String): JSONObject {
-        val existing = RimeFlowStore.identityJson
-        if (existing.isNotEmpty()) {
-            return JSONObject(existing)
+        val existing = RimeFlowCore.exportState().optJSONObject("state")?.optJSONObject("identity")
+        if (existing != null) {
+            return existing
         }
         val name = displayName.ifBlank { "Android 设备" }
         val generated = JSONObject(RimeFlowNative.generateIdentity(name, "android"))
         if (!generated.optBoolean("ok")) {
             throw RimeFlowApiException("identity_failed: ${generated.optString("error")}")
         }
-        val identity = generated.getJSONObject("identity")
-        RimeFlowStore.identityJson = identity.toString()
-        RimeFlowStore.deviceId = identity.getString("device_id")
-        RimeFlowStore.deviceName = identity.getString("display_name")
-        return identity
+        return generated.getJSONObject("identity")
     }
 
     fun initDevice(serverUrl: String, displayName: String): JSONObject {
-        RimeFlowStore.serverUrl = serverUrl
-        val identity = ensureLocalIdentity(displayName)
-        val registered = RimeFlowApi.registerDevice(identity)
-        RimeFlowStore.token = registered.getString("token")
-        RimeFlowStore.groupId = registered.getString("group_id")
-        refreshPeers(RimeFlowStore.token)
+        val name = displayName.ifBlank { "Android 设备" }
+        val prepared = unwrap(RimeFlowCore.prepareRegister(serverUrl.trim(), name))
+        val identity = prepared.getJSONObject("identity")
+        val request = prepared.getJSONObject("request")
+        val response = RimeFlowCore.execute(request)
+        unwrap(RimeFlowCore.applyRegister(identity.toString(), response.status, response.body))
+        refreshPeers()
         return identity
     }
 
-    fun refreshPeers(token: String): JSONArray {
-        val devices = RimeFlowApi.listDevices(token).optJSONArray("devices") ?: JSONArray()
-        RimeFlowStore.peersJson = devices.toString()
-        return devices
+    fun refreshPeers(): JSONArray {
+        val result = RimeFlowCore.refreshPeers()
+        unwrap(result)
+        return result.optJSONArray("devices") ?: JSONArray()
     }
 
     fun createInvite(): JSONObject {
-        val token = RimeFlowStore.token
-        if (token.isEmpty()) {
-            throw RimeFlowApiException("请先初始化或加入设备组")
+        val prepared = unwrap(RimeFlowCore.prepareCreateInvite(System.currentTimeMillis(), 0L))
+        val invite = prepared.getJSONObject("invite")
+        val request = prepared.getJSONObject("request")
+        val response = RimeFlowCore.execute(request)
+        if (response.status !in 200..299) {
+            throw RimeFlowApiException("HTTP ${response.status}: ${response.errorCode()}")
         }
-        val created =
-            JSONObject(
-                RimeFlowNative.createInvite(
-                    RimeFlowStore.identityJson,
-                    System.currentTimeMillis(),
-                    0L,
-                ),
-            )
-        if (!created.optBoolean("ok")) {
-            throw RimeFlowApiException("invite_failed: ${created.optString("error")}")
-        }
-        val invite = created.getJSONObject("invite")
         val inviteId = invite.getString("invite_id")
-        val body =
-            JSONObject()
-                .put("invite_id", inviteId)
-                .put("invite_hash", invite.getString("invite_hash"))
-                .put("invite_payload", invite.getString("invite_payload"))
-                .put("expires_at", invite.getLong("expires_at_unix_ms"))
-        RimeFlowApi.createInvite(token, body)
         RimeFlowStore.lastInviteId = inviteId
         return JSONObject()
             .put("invite_id", inviteId)
@@ -82,80 +75,68 @@ object RimeFlowPairing {
         invitePayload: String,
         displayName: String,
     ): JSONObject {
-        RimeFlowStore.serverUrl = serverUrl
         val identity = ensureLocalIdentity(displayName)
-        val accepted =
-            JSONObject(
-                RimeFlowNative.acceptInvite(
+        val prepared =
+            unwrap(
+                RimeFlowCore.prepareJoinInvite(
+                    serverUrl.trim(),
                     identity.toString(),
                     inviteId,
+                    inviteSecret,
                     invitePayload,
                     System.currentTimeMillis(),
                 ),
             )
-        if (!accepted.optBoolean("ok")) {
-            throw RimeFlowApiException("accept_failed: ${accepted.optString("error")}")
-        }
-        val joinPayload = accepted.getString("join_payload")
-        val body =
-            JSONObject()
-                .put("device_id", identity.getString("device_id"))
-                .put("display_name", identity.getString("display_name"))
-                .put("platform", identity.getString("platform"))
-                .put("ed25519_public_key", identity.getString("ed25519_public_key"))
-                .put("x25519_public_key", identity.getString("x25519_public_key"))
-                .put("invite_secret", inviteSecret)
-                .put("join_payload", joinPayload)
-        val joined = RimeFlowApi.joinInvite(inviteId, body)
-        RimeFlowStore.joinRequestId = joined.getString("request_id")
-        RimeFlowStore.joinSecret = joined.getString("request_secret")
-        RimeFlowStore.joinInviteId = inviteId
-        RimeFlowStore.joinInvitePayload = invitePayload
-        return joined
+        val request = prepared.getJSONObject("request")
+        val response = RimeFlowCore.execute(request)
+        val applied =
+            unwrap(RimeFlowCore.applyJoin(inviteId, invitePayload, response.status, response.body))
+        val attempt = applied.getJSONObject("attempt")
+        RimeFlowStore.joinAttemptJson = attempt.toString()
+        return JSONObject()
+            .put("request_id", attempt.getString("request_id"))
+            .put("status", "pending")
     }
 
     fun pollJoinResult(): JSONObject {
-        val requestId = RimeFlowStore.joinRequestId
-        val secret = RimeFlowStore.joinSecret
-        if (requestId.isEmpty() || secret.isEmpty()) {
+        val attemptJson = RimeFlowStore.joinAttemptJson
+        if (attemptJson.isBlank()) {
             throw RimeFlowApiException("没有待确认的加入请求")
         }
-        val poll = RimeFlowApi.getPairingRequest(requestId, secret)
-        val status = poll.optString("status")
+        val prepared = unwrap(RimeFlowCore.preparePollJoinStatus(attemptJson))
+        val request = prepared.getJSONObject("request")
+        val response = RimeFlowCore.execute(request)
+        val applied = unwrap(RimeFlowCore.applyJoinStatus(attemptJson, response.status, response.body))
+        val outcome = applied.getJSONObject("outcome")
+        val status = outcome.optString("status")
         if (status != "confirmed") {
             return JSONObject().put("status", status)
         }
-        val token = poll.opt("token") as? String ?: ""
-        val confirmPayload = poll.opt("confirm_payload") as? String ?: ""
-        if (token.isEmpty() || confirmPayload.isEmpty()) {
+        val tokenDelivered =
+            try {
+                val body = JSONObject(response.body)
+                !body.isNull("token") && body.optString("token").isNotEmpty()
+            } catch (_: Exception) {
+                false
+            }
+        if (!tokenDelivered) {
             return JSONObject().put("status", "confirmed").put("token_delivered", false)
         }
-        val identity = JSONObject(RimeFlowStore.identityJson)
-        val verified =
-            JSONObject(
-                RimeFlowNative.verifyConfirm(
-                    RimeFlowStore.joinInvitePayload,
-                    identity.getString("device_id"),
-                    confirmPayload,
-                ),
-            )
-        if (!verified.optBoolean("ok")) {
-            throw RimeFlowApiException("verify_failed: ${verified.optString("error")}")
-        }
-        val result = verified.getJSONObject("verified")
-        RimeFlowStore.token = token
-        RimeFlowStore.groupId = result.getString("group_id")
-        val devices = refreshPeers(token)
+        val devices = refreshPeers()
         RimeFlowStore.clearJoinState()
         return JSONObject()
             .put("status", "confirmed")
-            .put("group_id", RimeFlowStore.groupId)
+            .put("token_delivered", true)
+            .put("group_id", outcome.optString("group_id"))
             .put("device_count", devices.length())
     }
 
     fun listPendingRequests(inviteId: String): JSONArray {
-        val response = RimeFlowApi.listPairingRequests(RimeFlowStore.token, inviteId)
-        return response.optJSONArray("requests") ?: JSONArray()
+        val prepared = unwrap(RimeFlowCore.prepareListPairingRequests(inviteId))
+        val request = prepared.getJSONObject("request")
+        val response = RimeFlowCore.execute(request)
+        val parsed = unwrap(RimeFlowCore.parsePairingRequests(response.status, response.body))
+        return parsed.optJSONArray("requests") ?: JSONArray()
     }
 
     fun confirmRequest(
@@ -163,26 +144,25 @@ object RimeFlowPairing {
         requestId: String,
         joinPayload: String,
     ): JSONObject {
-        val confirmed =
-            JSONObject(
-                RimeFlowNative.confirmInvite(
-                    RimeFlowStore.identityJson,
+        val prepared =
+            unwrap(
+                RimeFlowCore.prepareConfirmRequest(
                     inviteId,
-                    RimeFlowStore.groupId,
+                    requestId,
                     joinPayload,
                     System.currentTimeMillis(),
                 ),
             )
-        if (!confirmed.optBoolean("ok")) {
-            throw RimeFlowApiException("confirm_failed: ${confirmed.optString("error")}")
+        val request = prepared.getJSONObject("request")
+        val response = RimeFlowCore.execute(request)
+        if (response.status !in 200..299) {
+            throw RimeFlowApiException("HTTP ${response.status}: ${response.errorCode()}")
         }
-        val response =
-            RimeFlowApi.confirmRequest(
-                RimeFlowStore.token,
-                requestId,
-                confirmed.getString("confirm_payload"),
-            )
-        refreshPeers(RimeFlowStore.token)
-        return response
+        refreshPeers()
+        return try {
+            JSONObject(response.body)
+        } catch (_: Exception) {
+            JSONObject()
+        }
     }
 }
