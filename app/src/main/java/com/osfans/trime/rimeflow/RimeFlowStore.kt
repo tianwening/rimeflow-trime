@@ -7,8 +7,22 @@ package com.osfans.trime.rimeflow
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import org.json.JSONArray
 import org.json.JSONObject
+
+data class RimeFlowClipboardSource(
+    val deviceId: String,
+    val displayName: String,
+)
 
 object RimeFlowStore {
     private const val PREFS_NAME = "rimeflow_sync"
@@ -31,6 +45,8 @@ object RimeFlowStore {
     private const val KEY_JOIN_INVITE_ID = "join_invite_id"
     private const val KEY_JOIN_INVITE_PAYLOAD = "join_invite_payload"
     private const val KEY_JOIN_ATTEMPT = "join_attempt_json"
+    private const val KEY_CLIPBOARD_SOURCES = "clipboard_sources_json"
+    private const val MAX_CLIPBOARD_SOURCES = 200
 
     private val SENSITIVE_KEYS =
         listOf(
@@ -45,6 +61,7 @@ object RimeFlowStore {
     private lateinit var prefs: SharedPreferences
     private lateinit var secretPrefs: SharedPreferences
     private lateinit var secretCipher: RimeFlowSecretCipher
+    private val clipboardSourcesLock = Any()
 
     lateinit var appContext: Context
         private set
@@ -195,6 +212,148 @@ object RimeFlowStore {
     var joinInvitePayload: String
         get() = getSecretString(KEY_JOIN_INVITE_PAYLOAD)
         set(value) = putSecretString(KEY_JOIN_INVITE_PAYLOAD, value)
+
+    private fun lookupPeerDisplayName(deviceId: String): String {
+        val normalizedId = deviceId.trim()
+        if (normalizedId.isEmpty()) {
+            return ""
+        }
+        val peersElement =
+            try {
+                Json.parseToJsonElement(peersJson)
+            } catch (_: Exception) {
+                return ""
+            }
+        val peers = peersElement as? JsonArray ?: return ""
+        for (item in peers) {
+            val peer = item as? JsonObject ?: continue
+            val id = peer["device_id"]?.jsonPrimitive?.contentOrNull?.trim() ?: continue
+            if (id == normalizedId) {
+                return peer["display_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            }
+        }
+        return ""
+    }
+
+    fun resolvePeerDisplayName(
+        deviceId: String,
+        fallbackName: String = "",
+    ): String {
+        val normalizedId = deviceId.trim()
+        val trimmedFallback = fallbackName.trim()
+        val peerName = lookupPeerDisplayName(normalizedId)
+        return when {
+            peerName.isNotEmpty() && peerName != normalizedId -> peerName
+            trimmedFallback.isNotEmpty() && trimmedFallback != normalizedId -> trimmedFallback
+            trimmedFallback.isNotEmpty() -> trimmedFallback
+            else -> normalizedId
+        }
+    }
+
+    private fun readClipboardSourcesLocked(): MutableMap<String, JsonObject> {
+        val raw = p().getString(KEY_CLIPBOARD_SOURCES, "{}") ?: "{}"
+        val parsed =
+            try {
+                Json.parseToJsonElement(raw).jsonObject
+            } catch (_: Exception) {
+                return LinkedHashMap()
+            }
+        val result = LinkedHashMap<String, JsonObject>(parsed.size)
+        for ((key, value) in parsed) {
+            val obj = value as? JsonObject ?: continue
+            result[key] = obj
+        }
+        return result
+    }
+
+    private fun writeClipboardSourcesLocked(entries: Map<String, JsonObject>) {
+        val json =
+            buildJsonObject {
+                for ((key, value) in entries) {
+                    put(key, value)
+                }
+            }
+        p().edit().putString(KEY_CLIPBOARD_SOURCES, json.toString()).apply()
+    }
+
+    fun recordClipboardSource(
+        beanId: Int,
+        deviceId: String,
+        displayName: String = "",
+        recordedAtUnixMs: Long = System.currentTimeMillis(),
+    ) {
+        if (beanId <= 0) {
+            return
+        }
+        val normalizedId = deviceId.trim()
+        val resolvedName = resolvePeerDisplayName(normalizedId, displayName)
+        if (normalizedId.isEmpty() && resolvedName.isEmpty()) {
+            return
+        }
+        synchronized(clipboardSourcesLock) {
+            val entries = readClipboardSourcesLocked()
+            entries[beanId.toString()] =
+                buildJsonObject {
+                    put("device_id", normalizedId)
+                    put("display_name", resolvedName)
+                    put("recorded_at", recordedAtUnixMs)
+                }
+            if (entries.size > MAX_CLIPBOARD_SOURCES) {
+                val toRemove =
+                    entries.entries
+                        .sortedBy { it.value["recorded_at"]?.jsonPrimitive?.longOrNull ?: 0L }
+                        .take(entries.size - MAX_CLIPBOARD_SOURCES)
+                        .map { it.key }
+                for (key in toRemove) {
+                    entries.remove(key)
+                }
+            }
+            writeClipboardSourcesLocked(entries)
+        }
+    }
+
+    fun getClipboardSource(beanId: Int): RimeFlowClipboardSource? {
+        if (beanId <= 0) {
+            return null
+        }
+        val entry =
+            synchronized(clipboardSourcesLock) {
+                readClipboardSourcesLocked()[beanId.toString()]
+            } ?: return null
+        val deviceId = entry["device_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val storedName = entry["display_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val resolvedName = resolvePeerDisplayName(deviceId, storedName)
+        if (deviceId.isEmpty() && resolvedName.isEmpty()) {
+            return null
+        }
+        return RimeFlowClipboardSource(
+            deviceId = deviceId,
+            displayName = resolvedName,
+        )
+    }
+
+    fun getClipboardSourceDisplay(beanId: Int): String? {
+        val source = getClipboardSource(beanId) ?: return null
+        return source.displayName.ifBlank { source.deviceId }.ifBlank { null }
+    }
+
+    fun removeClipboardSource(beanId: Int) {
+        if (beanId <= 0) {
+            return
+        }
+        synchronized(clipboardSourcesLock) {
+            val entries = readClipboardSourcesLocked()
+            if (entries.remove(beanId.toString()) != null) {
+                writeClipboardSourcesLocked(entries)
+            }
+        }
+    }
+
+    fun clearClipboardSources() {
+        synchronized(clipboardSourcesLock) {
+            p().edit().remove(KEY_CLIPBOARD_SOURCES).apply()
+        }
+    }
 
     fun clearJoinState() {
         p().edit()

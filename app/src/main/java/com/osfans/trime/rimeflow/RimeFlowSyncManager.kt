@@ -102,6 +102,7 @@ object RimeFlowSyncManager {
         reconnectJob = null
         updateStatus("连接中…")
         connectWebSocket(startedResult)
+        scope.launch { flushOutbox() }
     }
 
     @Synchronized
@@ -248,6 +249,7 @@ object RimeFlowSyncManager {
         }
         if (frameType == "hello_ok") {
             updateStatus("已连接")
+            scope.launch { flushOutbox() }
         }
     }
 
@@ -332,53 +334,101 @@ object RimeFlowSyncManager {
             return
         }
         val copiedAt = payload.optLong("copied_at_unix_ms", System.currentTimeMillis())
+        val senderDeviceId = action.optString("sender_device_id").trim()
         val senderName =
-            action.optString("sender_display_name").ifBlank { action.optString("sender_device_id") }
+            RimeFlowStore.resolvePeerDisplayName(
+                deviceId = senderDeviceId,
+                fallbackName = action.optString("sender_display_name"),
+            )
+        val shouldAutoWrite = action.optBoolean("should_auto_write")
         scope.launch {
-            ClipboardHelper.insertRemote(text, copiedAt)
-            updateStatus("已同步来自 $senderName 的剪贴板")
-        }
-        if (action.optBoolean("should_auto_write")) {
-            mainHandler.post {
-                try {
-                    val manager =
-                        RimeFlowStore.appContext
-                            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    manager.setPrimaryClip(ClipData.newPlainText("RimeFlow", text))
-                } catch (_: Exception) {
-                    // Auto-write is best-effort; the history entry is already stored.
+            ClipboardHelper.insertRemote(text, copiedAt, senderDeviceId, senderName)
+            val statusSender = senderName.ifBlank { "远端设备" }
+            updateStatus("已同步来自 $statusSender 的剪贴板")
+            if (shouldAutoWrite) {
+                mainHandler.post {
+                    try {
+                        val manager =
+                            RimeFlowStore.appContext
+                                .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        manager.setPrimaryClip(ClipData.newPlainText("RimeFlow", text))
+                    } catch (_: Exception) {
+                        // Auto-write is best-effort; the history entry is already stored.
+                    }
                 }
             }
         }
     }
 
     private fun sendClipboardText(text: String): Boolean {
-        var prepared = RimeFlowCore.prepareClipboardSend(text, System.currentTimeMillis())
-        if (!prepared.optBoolean("ok") && prepared.optString("error") == "no_active_peers") {
+        val nowUnixMs = System.currentTimeMillis()
+        var queued = RimeFlowCore.queueClipboardSend(text, nowUnixMs)
+        if (!queued.optBoolean("ok") && queued.optString("error") == "no_active_peers") {
             if (RimeFlowCore.refreshPeers().optBoolean("ok")) {
-                prepared = RimeFlowCore.prepareClipboardSend(text, System.currentTimeMillis())
+                queued = RimeFlowCore.queueClipboardSend(text, nowUnixMs)
             }
         }
-        if (!prepared.optBoolean("ok")) {
-            val code = prepared.optString("error")
+        if (!queued.optBoolean("ok")) {
+            val code = queued.optString("error")
+            if (code == "auth_revoked") {
+                synchronized(this) { started = false }
+                updateStatus("设备未授权，请重新配对")
+            }
             // Oversized text and unconfigured devices are silent no-ops, matching
             // the previous Android behaviour.
             return code == "message_too_large" || code == "not_configured"
         }
-        val requests = prepared.optJSONArray("requests") ?: return true
-        for (index in 0 until requests.length()) {
-            val request = requests.optJSONObject(index) ?: continue
-            val result =
-                try {
-                    RimeFlowCore.execute(request)
-                } catch (_: Exception) {
-                    return false
-                }
-            if (result.status !in 200..299) {
+        val items = queued.optJSONArray("items") ?: return true
+        if (items.length() == 0) {
+            return true
+        }
+        return flushOutbox()
+    }
+
+    private val outboxLock = Any()
+
+    private fun flushOutbox(): Boolean {
+        synchronized(outboxLock) {
+            if (RimeFlowCore.currentStatus().optBoolean("fatal_auth_error")) {
                 return false
             }
+            val prepared = RimeFlowCore.prepareOutboxFlush()
+            if (!prepared.optBoolean("ok")) {
+                if (prepared.optString("error") == "auth_revoked") {
+                    synchronized(this) { started = false }
+                    updateStatus("设备未授权，请重新配对")
+                }
+                return false
+            }
+            val items = prepared.optJSONArray("items") ?: return true
+            if (items.length() == 0) {
+                return true
+            }
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val messageId = item.optString("message_id")
+                val request = item.optJSONObject("request") ?: continue
+                val result =
+                    try {
+                        RimeFlowHttp.execute(request)
+                    } catch (_: Exception) {
+                        return false
+                    }
+                val applied = RimeFlowCore.applyOutboxResponse(messageId, result.status, result.body)
+                if (!applied.optBoolean("ok")) {
+                    if (applied.optString("error") == "auth_revoked") {
+                        synchronized(this) { started = false }
+                        updateStatus("设备未授权，请重新配对")
+                    }
+                    return false
+                }
+                val outcome = applied.optJSONObject("outcome") ?: JSONObject()
+                if (!outcome.optBoolean("removed") && outcome.optBoolean("retryable")) {
+                    return false
+                }
+            }
+            return true
         }
-        return true
     }
 
     private fun updateStatus(value: String) {

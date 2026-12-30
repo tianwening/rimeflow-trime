@@ -147,6 +147,20 @@ object RimeFlowCore {
         sourceApp: String = "",
     ): JSONObject = invoke { RimeFlowNative.clientPrepareClipboardSend(it, text, nowUnixMs, sourceApp) }
 
+    fun queueClipboardSend(
+        text: String,
+        nowUnixMs: Long,
+        sourceApp: String = "",
+    ): JSONObject = invoke { RimeFlowNative.clientQueueClipboardSend(it, text, nowUnixMs, sourceApp) }
+
+    fun prepareOutboxFlush(): JSONObject = invoke { RimeFlowNative.clientPrepareOutboxFlush(it) }
+
+    fun applyOutboxResponse(
+        messageId: String,
+        status: Int,
+        body: String,
+    ): JSONObject = invoke { RimeFlowNative.clientApplyOutboxResponse(it, messageId, status, body) }
+
     fun prepareRegister(
         serverUrl: String,
         displayName: String,

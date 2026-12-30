@@ -78,7 +78,7 @@ abstract class ClipboardAdapter(
         val bean = getItem(position) ?: return
         with(holder.ui) {
             refreshColors()
-            setBean(excerptText(bean.text ?: ""), bean.pinned)
+            setBean(excerptText(bean.text ?: ""), bean.pinned, sourceLabel(bean))
             root.setOnClickListener {
                 onPaste(bean)
             }
@@ -144,6 +144,8 @@ abstract class ClipboardAdapter(
     abstract fun onDelete(id: Int)
 
     abstract val enableCollection: Boolean
+
+    open fun sourceLabel(bean: DatabaseBean): String? = null
 
     fun dismissPopupMenu() {
         popupMenu?.dismiss()

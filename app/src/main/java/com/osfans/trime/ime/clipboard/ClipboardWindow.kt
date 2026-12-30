@@ -25,6 +25,7 @@ import com.osfans.trime.ime.keyboard.KeyboardWindow
 import com.osfans.trime.ime.segments.SegmentsWindow
 import com.osfans.trime.ime.window.BoardWindow
 import com.osfans.trime.ime.window.BoardWindowManager
+import com.osfans.trime.rimeflow.RimeFlowStore
 import com.osfans.trime.ui.main.ClipEditActivity
 import com.osfans.trime.util.AppUtils
 import kotlinx.coroutines.Job
@@ -96,6 +97,11 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
 
             override fun onDelete(id: Int) {
                 service.lifecycleScope.launch { ClipboardHelper.delete(id) }
+            }
+
+            override fun sourceLabel(bean: DatabaseBean): String? {
+                val source = RimeFlowStore.getClipboardSourceDisplay(bean.id) ?: return null
+                return context.getString(R.string.rimeflow_clipboard_source, source)
             }
 
             override val enableCollection: Boolean = true

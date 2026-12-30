@@ -14,11 +14,16 @@ import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.ime.keyboard.GestureFrame
 import splitties.dimensions.dp
 import splitties.resources.drawable
+import splitties.views.dsl.constraintlayout.above
+import splitties.views.dsl.constraintlayout.before
+import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
-import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.endOfParent
 import splitties.views.dsl.constraintlayout.lParams
+import splitties.views.dsl.constraintlayout.matchConstraints
+import splitties.views.dsl.constraintlayout.startOfParent
+import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.imageView
@@ -46,6 +51,18 @@ class ClipboardBeanUi(
             setTextColor(scope.colors.keyTextColor)
         }
 
+    val sourceView =
+        textView {
+            maxLines = 1
+            textSize = 11f
+            typeface = theme.fonts.key
+            setPaddingDp(8, 0, 8, 4)
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(scope.colors.keySymbolColor)
+            alpha = 0.7f
+            visibility = View.GONE
+        }
+
     val pin =
         imageView {
             imageDrawable =
@@ -60,7 +77,17 @@ class ClipboardBeanUi(
             add(
                 textView,
                 lParams(matchParent, wrapContent) {
-                    centerVertically()
+                    topOfParent()
+                    above(sourceView)
+                },
+            )
+            add(
+                sourceView,
+                lParams(matchConstraints, wrapContent) {
+                    below(textView)
+                    startOfParent()
+                    before(pin)
+                    bottomOfParent()
                 },
             )
             add(
@@ -90,14 +117,23 @@ class ClipboardBeanUi(
     fun setBean(
         text: String,
         pinned: Boolean,
+        source: String? = null,
     ) {
         textView.text = text
+        if (source.isNullOrBlank()) {
+            sourceView.text = ""
+            sourceView.visibility = View.GONE
+        } else {
+            sourceView.text = source
+            sourceView.visibility = View.VISIBLE
+        }
         pin.visibility = if (pinned) View.VISIBLE else View.GONE
     }
 
     /** Restyles the row after a scheme switch. */
     fun refreshColors() {
         textView.setTextColor(scope.colors.keyTextColor)
+        sourceView.setTextColor(scope.colors.keySymbolColor)
         pin.drawable?.setTint(scope.colors.keySymbolColor)
         root.background =
             scope.decorDrawable(

@@ -141,6 +141,25 @@ object RimeFlowNative {
     ): String
 
     @JvmStatic
+    external fun clientQueueClipboardSend(
+        handle: Long,
+        text: String,
+        nowUnixMs: Long,
+        sourceApp: String,
+    ): String
+
+    @JvmStatic
+    external fun clientPrepareOutboxFlush(handle: Long): String
+
+    @JvmStatic
+    external fun clientApplyOutboxResponse(
+        handle: Long,
+        messageId: String,
+        status: Int,
+        body: String,
+    ): String
+
+    @JvmStatic
     external fun clientPrepareRegister(
         handle: Long,
         serverUrl: String,

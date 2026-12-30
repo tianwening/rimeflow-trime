@@ -233,4 +233,70 @@ class RimeFlowStoreTest :
             secretPrefs.getString("client_state_json", "")!! shouldStartWith "v1:"
             secretPrefs.getString("client_state_json", "")!! shouldNotContain "tok_legacy"
         }
+
+        "RimeFlowStore resolves peer display names from explicit value, peersJson, and device ID" {
+            val plainPrefs = InMemorySharedPreferences()
+            val secretPrefs = InMemorySharedPreferences()
+            RimeFlowStore.initForTest(plainPrefs, secretPrefs, testCipher())
+
+            RimeFlowStore.peersJson =
+                """[{"device_id":"dev_mac","display_name":"MacBook Pro"},{"device_id":"dev_win","display_name":""}]"""
+
+            RimeFlowStore.resolvePeerDisplayName("dev_mac", "") shouldBe "MacBook Pro"
+            RimeFlowStore.resolvePeerDisplayName("dev_mac", "dev_mac") shouldBe "MacBook Pro"
+            RimeFlowStore.resolvePeerDisplayName("dev_mac", "Old Mac") shouldBe "MacBook Pro"
+            RimeFlowStore.resolvePeerDisplayName("dev_win", "Windows PC") shouldBe "Windows PC"
+            RimeFlowStore.resolvePeerDisplayName("dev_win", "") shouldBe "dev_win"
+            RimeFlowStore.resolvePeerDisplayName("dev_unknown", "Linux Box") shouldBe "Linux Box"
+            RimeFlowStore.resolvePeerDisplayName("dev_unknown", "") shouldBe "dev_unknown"
+
+            RimeFlowStore.peersJson = "not-json"
+            RimeFlowStore.resolvePeerDisplayName("dev_mac", "Fallback Mac") shouldBe "Fallback Mac"
+            RimeFlowStore.resolvePeerDisplayName("dev_mac", "") shouldBe "dev_mac"
+        }
+
+        "RimeFlowStore tracks remote clipboard source metadata without storing plaintext or touching secretPrefs" {
+            val plainPrefs = InMemorySharedPreferences()
+            val secretPrefs = InMemorySharedPreferences()
+            RimeFlowStore.initForTest(plainPrefs, secretPrefs, testCipher())
+
+            RimeFlowStore.peersJson =
+                """[{"device_id":"dev_mac","display_name":"Jerry Mac"}]"""
+
+            RimeFlowStore.recordClipboardSource(10, "dev_mac", "Old Name", 1_000L)
+            RimeFlowStore.recordClipboardSource(11, "dev_cli", "", 2_000L)
+
+            RimeFlowStore.getClipboardSource(10) shouldBe RimeFlowClipboardSource("dev_mac", "Jerry Mac")
+            RimeFlowStore.getClipboardSourceDisplay(10) shouldBe "Jerry Mac"
+            RimeFlowStore.getClipboardSourceDisplay(11) shouldBe "dev_cli"
+            RimeFlowStore.getClipboardSourceDisplay(99).shouldBeNull()
+
+            secretPrefs.contains("clipboard_sources_json") shouldBe false
+
+            RimeFlowStore.peersJson =
+                """[{"device_id":"dev_mac","display_name":"Jerry Mac Renamed"}]"""
+            RimeFlowStore.getClipboardSourceDisplay(10) shouldBe "Jerry Mac Renamed"
+
+            RimeFlowStore.removeClipboardSource(10)
+            RimeFlowStore.getClipboardSourceDisplay(10).shouldBeNull()
+            RimeFlowStore.getClipboardSourceDisplay(11) shouldBe "dev_cli"
+
+            RimeFlowStore.clearClipboardSources()
+            RimeFlowStore.getClipboardSourceDisplay(11).shouldBeNull()
+        }
+
+        "RimeFlowStore caps clipboard source metadata to the newest 200 entries" {
+            val plainPrefs = InMemorySharedPreferences()
+            val secretPrefs = InMemorySharedPreferences()
+            RimeFlowStore.initForTest(plainPrefs, secretPrefs, testCipher())
+
+            for (id in 1..205) {
+                RimeFlowStore.recordClipboardSource(id, "dev_$id", "Peer $id", id.toLong())
+            }
+
+            RimeFlowStore.getClipboardSourceDisplay(1).shouldBeNull()
+            RimeFlowStore.getClipboardSourceDisplay(5).shouldBeNull()
+            RimeFlowStore.getClipboardSourceDisplay(6) shouldBe "Peer 6"
+            RimeFlowStore.getClipboardSourceDisplay(205) shouldBe "Peer 205"
+        }
     })

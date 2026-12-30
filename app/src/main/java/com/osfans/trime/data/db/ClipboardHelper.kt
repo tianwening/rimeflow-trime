@@ -13,6 +13,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.prefs.PreferenceDelegate
+import com.osfans.trime.rimeflow.RimeFlowStore
 import com.osfans.trime.rimeflow.RimeFlowSyncManager
 import com.osfans.trime.util.WeakHashSet
 import com.osfans.trime.util.matchesAny
@@ -135,15 +136,22 @@ object ClipboardHelper :
 
     suspend fun delete(id: Int) {
         clbDao.delete(id)
+        RimeFlowStore.removeClipboardSource(id)
         updateItemCount()
     }
 
-    suspend fun insertRemote(text: String, timestamp: Long) {
+    suspend fun insertRemote(
+        text: String,
+        timestamp: Long,
+        sourceDeviceId: String = "",
+        sourceDisplayName: String = "",
+    ) {
         if (text.isBlank()) return
         try {
             mutex.withLock {
                 val existing = clbDao.find(text)
                 if (existing != null) {
+                    RimeFlowStore.recordClipboardSource(existing.id, sourceDeviceId, sourceDisplayName, timestamp)
                     clbDao.updateTime(existing.id, timestamp)
                     updateLastBean(existing.copy(time = timestamp))
                     return
@@ -152,9 +160,11 @@ object ClipboardHelper :
                 val insertedBean =
                     clbDb.withTransaction {
                         val rowId = clbDao.insert(bean)
+                        val inserted = clbDao.get(rowId) ?: bean
+                        RimeFlowStore.recordClipboardSource(inserted.id, sourceDeviceId, sourceDisplayName, timestamp)
                         removeOutdated()
                         updateItemCount()
-                        clbDao.get(rowId) ?: bean
+                        inserted
                     }
                 updateLastBean(insertedBean)
                 updateItemCount()
@@ -169,6 +179,7 @@ object ClipboardHelper :
             clbDao.deleteAllUnpinned()
         } else {
             clbDao.deleteAll()
+            RimeFlowStore.clearClipboardSources()
         }
         updateItemCount()
     }
