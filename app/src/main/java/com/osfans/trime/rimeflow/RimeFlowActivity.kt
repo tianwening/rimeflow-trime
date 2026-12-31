@@ -69,7 +69,7 @@ class RimeFlowActivity : ComponentActivity() {
             }
         setContentView(scroll)
 
-        root.addView(title("RimeFlow 流韵同步"))
+        root.addView(title("RimeFlow 行云笺同步"))
         statusView = body("同步状态：未连接")
         root.addView(statusView)
         deviceInfo = body("")

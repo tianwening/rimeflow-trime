@@ -12,6 +12,7 @@ import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
+import com.osfans.trime.BuildConfig
 import com.osfans.trime.R
 import com.osfans.trime.core.data.DataStorageMode
 import com.osfans.trime.ime.candidates.compact.CompactCandidateMode
@@ -375,7 +376,11 @@ class AppPrefs(
             const val LAST_BACKGROUND_SYNC_TIME = "last_background_sync_time"
         }
 
-        val dataStorageMode = enum(R.string.data_storage_mode, DATA_STORAGE_MODE, DataStorageMode.EXTERNAL_SYNC)
+        val dataStorageMode = enum(
+            R.string.data_storage_mode,
+            DATA_STORAGE_MODE,
+            if (BuildConfig.RIMEFLOW_BUILD) DataStorageMode.APP_STORAGE else DataStorageMode.EXTERNAL_SYNC,
+        )
         val externalRimeTreeUri = string(EXTERNAL_RIME_TREE_URI, "")
         val periodicBackgroundSync = bool(PERIODIC_BACKGROUND_SYNC, false)
         val periodicBackgroundSyncInterval = int(PERIODIC_BACKGROUND_SYNC_INTERVAL, 30)

@@ -17,19 +17,24 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val rimeflowBuild = providers.gradleProperty("rimeflowBuild")
+    .map { it.toBooleanStrict() }
+    .getOrElse(true)
+
 android {
     namespace = "com.osfans.trime"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "com.osfans.trime"
+        applicationId = if (rimeflowBuild) "io.github.tianwening.rimeflow" else "com.osfans.trime"
         minSdk = 21
         targetSdk = 37
         versionCode = 20261101
         versionName = "3.3.13"
 
         multiDexEnabled = true
+        buildConfigField("boolean", "RIMEFLOW_BUILD", rimeflowBuild.toString())
         buildConfigField("String", "BUILDER", "\"${project.builder}\"")
         buildConfigField("long", "BUILD_TIMESTAMP", project.buildTimestamp)
         buildConfigField("String", "BUILD_COMMIT_HASH", "\"${project.buildCommitHash}\"")
@@ -66,12 +71,12 @@ android {
                     }
                 }
 
-            resValue("string", "trime_app_name", "@string/app_name_release")
+            resValue("string", "trime_app_name", if (rimeflowBuild) "@string/rimeflow_app_name_release" else "@string/app_name_release")
         }
         debug {
             applicationIdSuffix = ".debug"
 
-            resValue("string", "trime_app_name", "@string/app_name_debug")
+            resValue("string", "trime_app_name", if (rimeflowBuild) "@string/rimeflow_app_name_debug" else "@string/app_name_debug")
         }
         all {
             // remove META-INF/version-control-info.textproto
