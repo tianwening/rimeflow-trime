@@ -63,7 +63,7 @@ object RimeFlowSyncManager {
     fun currentStatus(): String = statusText
 
     fun onImeStarted() {
-        if (RimeFlowStore.enabled) {
+        if (RimeFlowStore.enabled && RimeFlowStore.syncClipboard) {
             start()
         }
     }
@@ -74,8 +74,21 @@ object RimeFlowSyncManager {
 
     fun restart() {
         stop()
-        if (RimeFlowStore.enabled) {
+        if (RimeFlowStore.enabled && RimeFlowStore.syncClipboard) {
             start()
+        } else if (!RimeFlowStore.syncClipboard) {
+            updateStatus("同步已关闭")
+        }
+    }
+
+    fun syncSettingsChanged() {
+        stop()
+        if (RimeFlowStore.enabled && RimeFlowStore.syncClipboard) {
+            start()
+        } else if (!RimeFlowStore.syncClipboard) {
+            updateStatus("同步已关闭")
+        } else {
+            updateStatus("同步未开启")
         }
     }
 
@@ -88,10 +101,16 @@ object RimeFlowSyncManager {
             updateStatus("同步未开启")
             return
         }
+        if (!RimeFlowStore.syncClipboard) {
+            updateStatus("同步已关闭")
+            return
+        }
         val startedResult = RimeFlowCore.start()
         if (!startedResult.optBoolean("ok")) {
             if (startedResult.optString("error") == "auth_revoked") {
                 updateStatus("设备未授权，请重新配对")
+            } else if (startedResult.optString("error") == "sync_disabled") {
+                updateStatus("同步已关闭")
             } else {
                 updateStatus("同步未开启")
             }
@@ -119,7 +138,7 @@ object RimeFlowSyncManager {
     }
 
     fun onLocalClipboard(text: String) {
-        if (!RimeFlowStore.enabled) {
+        if (!RimeFlowStore.enabled || !RimeFlowStore.syncClipboard) {
             return
         }
         scope.launch {
@@ -215,7 +234,8 @@ object RimeFlowSyncManager {
     @Synchronized
     private fun reconnect() {
         reconnectJob = null
-        if (!started) {
+        if (!started || !RimeFlowStore.enabled || !RimeFlowStore.syncClipboard) {
+            started = false
             return
         }
         val startedResult = RimeFlowCore.start()
@@ -389,6 +409,9 @@ object RimeFlowSyncManager {
 
     private fun flushOutbox(): Boolean {
         synchronized(outboxLock) {
+            if (!RimeFlowStore.enabled || !RimeFlowStore.syncClipboard) {
+                return true
+            }
             if (RimeFlowCore.currentStatus().optBoolean("fatal_auth_error")) {
                 return false
             }

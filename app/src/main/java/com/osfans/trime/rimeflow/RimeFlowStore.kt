@@ -162,7 +162,7 @@ object RimeFlowStore {
         set(value) = p().edit().putBoolean(KEY_AUTO_WRITE, value).apply()
 
     var syncClipboard: Boolean
-        get() = p().getBoolean(KEY_SYNC_CLIPBOARD, true)
+        get() = p().getBoolean(KEY_SYNC_CLIPBOARD, false)
         set(value) = p().edit().putBoolean(KEY_SYNC_CLIPBOARD, value).apply()
 
     var identityJson: String
@@ -450,7 +450,7 @@ object RimeFlowStore {
         editor.putString(KEY_GROUP_ID, state.optString("group_id"))
         editor.putLong(KEY_LAST_CURSOR, state.optLong("cursor"))
         editor.putString(KEY_PEERS, state.optJSONArray("peers")?.toString() ?: "[]")
-        editor.putBoolean(KEY_SYNC_CLIPBOARD, state.optBoolean("sync_clipboard", true))
+        editor.putBoolean(KEY_SYNC_CLIPBOARD, state.optBoolean("sync_clipboard", false))
         editor.putBoolean(KEY_AUTO_WRITE, state.optBoolean("auto_write", false))
         editor.apply()
 

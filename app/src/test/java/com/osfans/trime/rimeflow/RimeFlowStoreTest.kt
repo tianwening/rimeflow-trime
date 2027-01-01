@@ -150,6 +150,16 @@ class RimeFlowStoreTest :
             RimeFlowBase64.decode("abc").shouldBeNull()
         }
 
+        "RimeFlowStore defaults clipboard sync to off" {
+            val plainPrefs = InMemorySharedPreferences()
+            val secretPrefs = InMemorySharedPreferences()
+            RimeFlowStore.initForTest(plainPrefs, secretPrefs, testCipher())
+
+            RimeFlowStore.enabled shouldBe false
+            RimeFlowStore.syncClipboard shouldBe false
+            RimeFlowStore.autoWrite shouldBe false
+        }
+
         "AesGcmSecretCipher encrypts with random IV, binds key AAD, and rejects tampering" {
             val cipher = testCipher()
             val first = cipher.encrypt("token", "tok_secret_value")

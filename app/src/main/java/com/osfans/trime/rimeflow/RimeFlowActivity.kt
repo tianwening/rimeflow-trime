@@ -195,11 +195,9 @@ class RimeFlowActivity : ComponentActivity() {
                     try {
                         val result = withContext(Dispatchers.IO) { RimeFlowPairing.pollJoinResult() }
                         if (result.optString("status") == "confirmed" && result.optBoolean("token_delivered", true)) {
-                            enableSwitch.isChecked = true
-                            RimeFlowStore.enabled = true
-                            RimeFlowSyncManager.restart()
+                            RimeFlowSyncManager.syncSettingsChanged()
                             output.text =
-                                "配对成功，已加入设备组 ${result.optString("group_id")}，设备数 ${result.optInt("device_count")}"
+                                "配对成功，已加入设备组 ${result.optString("group_id")}，设备数 ${result.optInt("device_count")}。剪贴板同步默认关闭，请手动开启。"
                         } else {
                             output.text = "当前状态：${result.optString("status")}"
                         }
@@ -214,11 +212,11 @@ class RimeFlowActivity : ComponentActivity() {
         root.addView(section("同步设置"))
         enableSwitch =
             Switch(this).apply {
-                text = "启用 RimeFlow 同步"
+                text = "允许 RimeFlow 后台连接同步服务"
                 isChecked = RimeFlowStore.enabled
                 setOnCheckedChangeListener { _, checked ->
                     RimeFlowStore.enabled = checked
-                    if (checked) RimeFlowSyncManager.restart() else RimeFlowSyncManager.stop()
+                    RimeFlowSyncManager.syncSettingsChanged()
                 }
             }
         root.addView(enableSwitch)
@@ -226,8 +224,16 @@ class RimeFlowActivity : ComponentActivity() {
             Switch(this).apply {
                 text = "自动写入系统剪贴板"
                 isChecked = RimeFlowStore.autoWrite
+                isEnabled = RimeFlowStore.syncClipboard
                 setOnCheckedChangeListener { _, checked ->
-                    RimeFlowCore.setOptions(RimeFlowStore.syncClipboard, checked)
+                    if (!RimeFlowStore.syncClipboard) {
+                        if (checked) isChecked = false
+                        return@setOnCheckedChangeListener
+                    }
+                    val result = RimeFlowCore.setOptions(true, checked)
+                    if (!result.optBoolean("ok")) {
+                        isChecked = RimeFlowStore.autoWrite
+                    }
                 }
             }
         root.addView(autoWriteSwitch)
@@ -236,7 +242,24 @@ class RimeFlowActivity : ComponentActivity() {
                 text = "同步本机剪贴板到其他设备"
                 isChecked = RimeFlowStore.syncClipboard
                 setOnCheckedChangeListener { _, checked ->
-                    RimeFlowCore.setOptions(checked, RimeFlowStore.autoWrite)
+                    val result =
+                        if (checked) {
+                            RimeFlowCore.setOptions(true, RimeFlowStore.autoWrite)
+                        } else {
+                            RimeFlowCore.setOptions(false, false)
+                        }
+                    if (!result.optBoolean("ok")) {
+                        isChecked = RimeFlowStore.syncClipboard
+                        return@setOnCheckedChangeListener
+                    }
+                    autoWriteSwitch.isEnabled = checked
+                    autoWriteSwitch.isChecked = checked && RimeFlowStore.autoWrite
+                    if (checked && !RimeFlowStore.enabled) {
+                        RimeFlowStore.enabled = true
+                        enableSwitch.isChecked = true
+                    } else {
+                        RimeFlowSyncManager.syncSettingsChanged()
+                    }
                 }
             }
         root.addView(sendSwitch)
@@ -322,11 +345,9 @@ class RimeFlowActivity : ComponentActivity() {
 
                                 "confirmed" -> {
                                     if (!result.optBoolean("token_delivered", true)) break
-                                    RimeFlowStore.enabled = true
-                                    enableSwitch.isChecked = true
-                                    RimeFlowSyncManager.restart()
+                                    RimeFlowSyncManager.syncSettingsChanged()
                                     refreshDeviceInfo()
-                                    output.text = "配对成功"
+                                    output.text = "配对成功。剪贴板同步默认关闭，请手动开启。"
                                     return@launch
                                 }
 
